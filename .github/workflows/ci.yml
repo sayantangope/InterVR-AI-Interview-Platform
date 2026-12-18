@@ -14,9 +14,8 @@ jobs:
     timeout-minutes: 15
     env:
       # Dummy values so the build needs no real secrets.
-      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder
-      SUPABASE_SERVICE_ROLE_KEY: placeholder
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
+      CLERK_SECRET_KEY: sk_test_placeholder
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       GOOGLE_GEMINI_API_KEY: placeholder
       ASSEMBLYAI_API_KEY: placeholder
