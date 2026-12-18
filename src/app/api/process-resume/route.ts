@@ -1,8 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { createAdminClient } from "@/utils/supabase/admin";
+import { z } from "zod";
+import { connectDb } from "@/lib/db";
+import { requireUser, toErrorResponse } from "@/lib/auth/guards";
+import { getStorage, isResumeKeyOwnedBy } from "@/lib/storage";
+import { getResume, setResumeParsed, setResumeStatus } from "@/modules/profile-resume/repo";
 
 const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY!);
+
+const bodySchema = z.strictObject({ resumeId: z.string() });
+
+// Model output is untrusted: validate its shape before it reaches the database.
+const text = z.string().nullish().transform((v) => v ?? undefined);
+const textList = z.array(z.string()).catch([]);
+const parsedResumeSchema = z.object({
+  skills: textList,
+  experience: z
+    .array(z.object({ role: text, company: text, duration: text, highlights: textList }))
+    .catch([]),
+  projects: z
+    .array(z.object({ name: text, tech_stack: textList, description: text }))
+    .catch([])
+    .transform((list) =>
+      list.map(({ tech_stack, ...rest }) => ({ ...rest, techStack: tech_stack })),
+    ),
+  education: z
+    .object({ degree: text, institution: text, year: text, gpa: text })
+    .nullish()
+    .catch(undefined)
+    .transform((v) => v ?? undefined),
+  certifications: textList,
+  summary: text,
+});
 
 const EXTRACTION_PROMPT = `You are a resume parsing expert. Analyze the provided PDF resume and extract structured information.
 
@@ -37,46 +66,25 @@ Return ONLY a valid JSON object with this exact structure (no markdown, no code 
 If a section has no data, use an empty array [] or null. Always return valid JSON.`;
 
 export async function POST(request: NextRequest) {
+    let owner: { userId: string; resumeId: string } | undefined;
     try {
-        const { resumeUrl, userId } = await request.json();
+        const { userId } = await requireUser();
+        const { resumeId } = bodySchema.parse(await request.json().catch(() => null));
+        await connectDb();
 
-        if (!resumeUrl || !userId) {
-            return NextResponse.json(
-                { error: "Missing resumeUrl or userId" },
-                { status: 400 }
-            );
+        // 1. Load the resume by id; only the owner can see it, and its storage
+        //    key must live under resumes/<userId>/ (never a client-supplied path).
+        const resume = await getResume(userId, resumeId);
+        if (!resume || !isResumeKeyOwnedBy(resume.storageKey, userId)) {
+            return NextResponse.json({ error: "Resume not found.", code: "not_found" }, { status: 404 });
         }
+        owner = { userId, resumeId };
+        await setResumeStatus(userId, resumeId, "processing");
 
-        const supabase = createAdminClient();
+        // 2. Read the PDF through the storage layer
+        const pdfBase64 = (await getStorage().get(resume.storageKey)).toString("base64");
 
-        // 1. Mark status as processing
-        await supabase
-            .from("users")
-            .update({ resume_processing_status: "processing" })
-            .eq("id", userId);
-
-        // 2. Download the PDF using a signed URL (bucket is private)
-        const urlParts = resumeUrl.split("/resumes/");
-        const storagePath = urlParts[1];
-
-        const { data: signedData, error: signedError } = await supabase
-            .storage
-            .from("resumes")
-            .createSignedUrl(storagePath, 60); // 60 second expiry
-
-        if (signedError || !signedData?.signedUrl) {
-            throw new Error("Could not generate signed URL for resume");
-        }
-
-        const pdfResponse = await fetch(signedData.signedUrl);
-        if (!pdfResponse.ok) {
-            throw new Error(`Failed to download PDF: ${pdfResponse.status}`);
-        }
-
-        const pdfBuffer = await pdfResponse.arrayBuffer();
-        const pdfBase64 = Buffer.from(pdfBuffer).toString("base64");
-
-        // 3. Send to Gemini 2.0 Flash for extraction
+        // 3. Send to Gemini for extraction
         const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
         const result = await model.generateContent([
@@ -89,56 +97,26 @@ export async function POST(request: NextRequest) {
             },
         ]);
 
-        const responseText = result.response.text();
+        // 4. Parse the JSON response (strip any markdown fences if present).
+        //    Never log the model output: it contains the candidate's resume.
+        const cleanJson = result.response
+            .text()
+            .replace(/```json\n?/g, "")
+            .replace(/```\n?/g, "")
+            .trim();
+        const parsed = parsedResumeSchema.parse(JSON.parse(cleanJson));
 
-        // 4. Parse the JSON response (strip any markdown fences if present)
-        let processedResume;
-        try {
-            const cleanJson = responseText
-                .replace(/```json\n?/g, "")
-                .replace(/```\n?/g, "")
-                .trim();
-            processedResume = JSON.parse(cleanJson);
-        } catch (parseError) {
-            console.error("Failed to parse Gemini response:", responseText);
-            throw new Error("Gemini returned invalid JSON");
-        }
-
-        // 5. Store the structured resume data back in the users table
-        const { error: updateError } = await supabase
-            .from("users")
-            .update({
-                processed_resume: processedResume,
-                resume_processing_status: "completed",
-            })
-            .eq("id", userId);
-
-        if (updateError) {
-            throw new Error(`DB update failed: ${updateError.message}`);
-        }
+        // 5. Store the structured data on the resume
+        await setResumeParsed(userId, resumeId, parsed);
 
         return NextResponse.json({
             success: true,
             message: "Resume processed successfully",
         });
-    } catch (error: any) {
-        console.error("Resume processing error:", error);
-
-        // Try to mark as failed if we have userId
-        try {
-            const { userId } = await request.clone().json();
-            if (userId) {
-                const supabase = createAdminClient();
-                await supabase
-                    .from("users")
-                    .update({ resume_processing_status: "failed" })
-                    .eq("id", userId);
-            }
-        } catch { }
-
-        return NextResponse.json(
-            { error: error.message || "Failed to process resume" },
-            { status: 500 }
-        );
+    } catch (error) {
+        if (owner) {
+            await setResumeStatus(owner.userId, owner.resumeId, "failed").catch(() => {});
+        }
+        return toErrorResponse(error);
     }
 }

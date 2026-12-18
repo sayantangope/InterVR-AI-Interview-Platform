@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
 import {
     Trophy, TrendingUp, TrendingDown, Star, Clock,
     MessageSquare, ChevronDown, ChevronUp, Loader2, ArrowLeft,
@@ -13,7 +12,6 @@ export default function ReportPage() {
     const params = useParams();
     const router = useRouter();
     const reportId = params.reportId as string;
-    const supabase = createClient();
 
     const [report, setReport] = useState<any>(null);
     const [session, setSession] = useState<any>(null);
@@ -22,21 +20,15 @@ export default function ReportPage() {
 
     useEffect(() => {
         const load = async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
+            const res = await fetch(`/api/reports/${reportId}`);
+            if (res.status === 401) {
                 router.push("/login");
                 return;
             }
-
-            const { data: rep } = await supabase
-                .from("interview_reports")
-                .select("*, interview_sessions(*)")
-                .eq("id", reportId)
-                .single();
-
-            if (rep) {
-                setReport(rep);
-                setSession(rep.interview_sessions);
+            if (res.ok) {
+                const data = await res.json();
+                setReport(data.report);
+                setSession(data.session);
             }
             setLoading(false);
         };
@@ -85,6 +77,9 @@ export default function ReportPage() {
                     <div className={`text-7xl font-extrabold ${scoreColor} my-4`}>
                         {report.overall_score}<span className="text-3xl text-muted-foreground">/100</span>
                     </div>
+                    {report.recommendation && (
+                        <p className="text-sm font-semibold text-foreground mb-2">Recommendation: {report.recommendation}</p>
+                    )}
                     <p className="text-muted-foreground text-sm mb-6">{report.summary}</p>
                     <div className="flex justify-center gap-8 text-sm text-muted-foreground">
                         <div className="flex items-center gap-1.5">

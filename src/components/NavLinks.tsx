@@ -2,20 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserButton } from "@clerk/nextjs";
 import { ModeToggle } from "./ModeToggle";
 
 interface NavLinksProps {
-  user: any;
-  signOutAction: () => Promise<void>;
+  isSignedIn: boolean;
 }
 
-export function NavLinks({ user, signOutAction }: NavLinksProps) {
+export function NavLinks({ isSignedIn }: NavLinksProps) {
   const pathname = usePathname();
 
   return (
     <div className="flex items-center gap-4">
       <ModeToggle />
-      {user ? (
+      {isSignedIn ? (
         <>
           {pathname !== "/dashboard" && (
             <Link
@@ -33,14 +33,7 @@ export function NavLinks({ user, signOutAction }: NavLinksProps) {
               Profile
             </Link>
           )}
-          <form action={signOutAction}>
-            <button
-              type="submit"
-              className="hidden sm:inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50 bg-muted text-foreground shadow hover:bg-muted/80 h-9 px-4 py-2"
-            >
-              Sign Out
-            </button>
-          </form>
+          <UserButton />
         </>
       ) : (
         <>

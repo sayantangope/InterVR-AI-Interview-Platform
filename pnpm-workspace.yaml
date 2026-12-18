@@ -1,7 +1,8 @@
 allowBuilds:
-  '@met4citizen/headtts': false
   msw: false
   onnxruntime-node: false
   protobufjs: false
   sharp: false
   unrs-resolver: false
+  esbuild: true
+  mongodb-memory-server: true

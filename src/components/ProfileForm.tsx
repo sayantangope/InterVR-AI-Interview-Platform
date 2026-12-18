@@ -15,7 +15,7 @@ import {
   User as UserIcon,
   FileText,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
+import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-client";
 
 // Resume upload is optional on the profile page
 const profileSchema = z.object({
@@ -62,7 +62,6 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const router = useRouter();
-  const supabase = createClient();
 
   const {
     register,
@@ -118,59 +117,14 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
 
   const onSubmit = async (data: ProfileValues) => {
     setIsSubmitting(true);
-    let resumeUrl = initialData?.resume_url || "";
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-      if (userError || !user)
-        throw new Error("Please sign in to update profile.");
+      // A new resume is uploaded first, then parsed in the background
+      const resumeId = file ? await uploadResume(file) : null;
 
-      if (file) {
-        const fileExt = file.name.split(".").pop();
-        const filePath = `${user.id}/${Math.random()}.${fileExt}`;
-        const { error: uploadError } = await supabase.storage
-          .from("resumes")
-          .upload(filePath, file);
+      await saveProfile(data);
 
-        if (uploadError) throw new Error("Failed to upload resume");
-
-        const { data: publicUrlData } = supabase.storage
-          .from("resumes")
-          .getPublicUrl(filePath);
-
-        resumeUrl = publicUrlData.publicUrl;
-      }
-
-      const { error: dbError } = await supabase.from("users").upsert({
-        id: user.id,
-        full_name: data.fullName,
-        country: data.country,
-        state: data.state,
-        institution_name: data.institutionName,
-        year_of_study: data.yearOfStudy,
-        cgpa: data.cgpa,
-        tech_stack: data.techStack,
-        resume_url: resumeUrl,
-        onboarding_completed: true,
-        updated_at: new Date().toISOString(),
-      });
-
-      if (dbError)
-        throw new Error(dbError.message || "Failed to update profile");
-
-      // If a NEW resume was uploaded, trigger background re-processing via Gemini
-      if (file && resumeUrl) {
-        fetch("/api/process-resume", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resumeUrl, userId: user.id }),
-        }).catch((err) =>
-          console.error("Background resume processing failed:", err),
-        );
-      }
+      if (resumeId) startResumeParsing(resumeId);
 
       toast.success("Profile updated perfectly!");
       router.push("/dashboard");
@@ -371,7 +325,7 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
               className={`border-2 border-dashed rounded-3xl p-10 text-center transition-all ${
                 isDragging
                   ? "border-primary bg-primary/10"
-                  : file || initialData?.resume_url
+                  : file || initialData?.has_resume
                     ? "border-emerald-500 bg-emerald-500/10"
                     : "border-border bg-muted/50 hover:border-primary/50 hover:bg-muted"
               }`}
@@ -388,7 +342,7 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
                 onChange={handleFileSelect}
               />
 
-              {file || initialData?.resume_url ? (
+              {file || initialData?.has_resume ? (
                 <div className="flex flex-col items-center gap-3">
                   <div className="w-16 h-16 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 mb-2 shadow-sm">
                     <CheckCircle2 className="w-8 h-8" />

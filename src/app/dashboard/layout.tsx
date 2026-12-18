@@ -1,15 +1,6 @@
-"use client";
+import { requireOnboardedUser } from "@/lib/auth/page-guards";
 
-import {
-  SidebarProvider,
-  SidebarInset,
-  SidebarTrigger,
-} from "@/components/ui/sidebar";
-
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  await requireOnboardedUser();
   return <div>{children}</div>;
 }

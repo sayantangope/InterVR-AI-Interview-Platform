@@ -1,6 +1,5 @@
 "use client";
 
-import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -10,17 +9,10 @@ import {
   Zap,
   PlayCircle,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@clerk/nextjs";
 
 export default function Home() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-
-  useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setIsLoggedIn(true);
-    });
-  }, []);
+  const { isSignedIn: isLoggedIn } = useAuth();
 
   return (
     <div className="flex flex-col min-h-screen bg-background">

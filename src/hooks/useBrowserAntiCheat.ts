@@ -57,6 +57,8 @@ export function useBrowserAntiCheat(
         if (typeof window === "undefined") return;
 
         if (!enabled) {
+            // Reset when disabled; intentional synchronous sync with the `enabled` prop.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setStatus(INITIAL_STATUS);
             return;
         }

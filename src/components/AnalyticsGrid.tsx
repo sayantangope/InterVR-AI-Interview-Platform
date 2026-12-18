@@ -14,12 +14,10 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { createClient } from "@/utils/supabase/client";
 import toast from "react-hot-toast";
 
 export default function AnalyticsGrid() {
   const router = useRouter();
-  const supabase = createClient();
   const [loading, setLoading] = useState(true);
   const [userData, setUserData] = useState<any>(null);
   const [stats, setStats] = useState({
@@ -33,36 +31,18 @@ export default function AnalyticsGrid() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!user) {
+        const [profileRes, sessionsRes] = await Promise.all([
+          fetch("/api/me/profile"),
+          fetch("/api/sessions"),
+        ]);
+        if (profileRes.status === 401 || sessionsRes.status === 401) {
           router.push("/login");
           return;
         }
+        if (!sessionsRes.ok) throw new Error("Failed to load sessions");
 
-        // Fetch user profile
-        const { data: profile } = await supabase
-          .from("users")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-        setUserData(profile);
-
-        // Fetch recent sessions and their reports
-        const { data: sessData, error: sessError } = await supabase
-          .from("interview_sessions")
-          .select(
-            `
-                        *,
-                        reports: interview_reports(*)
-                    `,
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(10);
-
-        if (sessError) throw sessError;
+        if (profileRes.ok) setUserData((await profileRes.json()).profile);
+        const sessData: any[] = (await sessionsRes.json()).sessions;
 
         // Calculate Stats
         const completedMocks =
@@ -111,7 +91,7 @@ export default function AnalyticsGrid() {
     };
 
     fetchData();
-  }, [router, supabase]);
+  }, [router]);
 
   const getInitials = (name: string) =>
     name
@@ -206,9 +186,9 @@ export default function AnalyticsGrid() {
           </CardHeader>
           <CardContent>
             <div
-              className={`text-lg font-black ${userData?.resume_url ? "text-emerald-500" : "text-red-500"}`}
+              className={`text-lg font-black ${userData?.has_resume ? "text-emerald-500" : "text-red-500"}`}
             >
-              {userData?.resume_url ? "Parsed & Active" : "Missing"}
+              {userData?.has_resume ? "Parsed & Active" : "Missing"}
             </div>
           </CardContent>
         </Card>

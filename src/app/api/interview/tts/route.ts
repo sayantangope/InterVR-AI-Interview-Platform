@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { AuthError, requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { INTERVIEWERS, isInterviewerId, normalizeInterviewer } from "@/lib/interviewer/profiles";
 
 export async function GET() {
+  try {
+    await requireUser();
+  } catch (error) {
+    return toErrorResponse(error);
+  }
   return NextResponse.json({ provider: "unrealspeech", configured: Boolean(process.env.UNREAL_SPEECH_API_KEY) }, {
     headers: { "Cache-Control": "no-store" },
   });
@@ -9,6 +15,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    await requireUser();
     const { text, voice, interviewer } = await request.json();
     if (typeof text !== "string" || !text.trim() || text.length > 1000) {
       return NextResponse.json({ error: "TTS requires 1–1000 characters of text." }, { status: 400 });
@@ -41,6 +48,7 @@ export async function POST(request: NextRequest) {
       headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Provider": "unrealspeech" },
     });
   } catch (error) {
+    if (error instanceof AuthError) return toErrorResponse(error);
     console.error("[TTS] Request failed:", error);
     return NextResponse.json({ error: "Dedicated voice request failed or timed out." }, { status: 502 });
   }

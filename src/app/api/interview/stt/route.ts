@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { transcribeAudio } from "@/lib/interview/transcription";
 
 export const maxDuration = 40;
 
 export async function POST(request: NextRequest) {
+  try {
+    await requireUser();
+  } catch (error) {
+    return toErrorResponse(error);
+  }
   const started = performance.now();
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]);
   try {

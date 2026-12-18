@@ -1,5 +1,9 @@
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
+@import "@clerk/themes/shadcn.css";
+
+/* Lets Tailwind utilities override Clerk component styles (see AppClerkProvider). */
+@layer theme, base, clerk, components, utilities;
 
 @custom-variant dark (&:is(.dark *));
 

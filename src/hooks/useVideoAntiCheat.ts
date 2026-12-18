@@ -237,7 +237,7 @@ export function useVideoAntiCheat(
   enabled: boolean = true,
 ): AntiCheatStatus {
   const [status, setStatus] = useState<AntiCheatStatus>(DEFAULT_STATUS);
-  const landmarkerRef = useRef<any>(null);
+  const landmarkerRef = useRef<import("@mediapipe/tasks-vision").FaceLandmarker | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(-1);
 

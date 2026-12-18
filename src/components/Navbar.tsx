@@ -1,21 +1,10 @@
 import Link from "next/link";
 import { Hexagon } from "lucide-react";
-import { createClient } from "@/utils/supabase/server";
-import { redirect } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
 import { NavLinks } from "./NavLinks";
 
 export async function Navbar() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const signOut = async () => {
-    "use server";
-    const supabase = await createClient();
-    await supabase.auth.signOut();
-    redirect("/login");
-  };
+  const { userId } = await auth();
 
   return (
     <header className="sticky top-0 z-50 w-full bg-background/60 backdrop-blur-md border-b border-border shadow-sm">
@@ -29,7 +18,7 @@ export async function Navbar() {
           </span>
         </Link>
 
-        <NavLinks user={user} signOutAction={signOut} />
+        <NavLinks isSignedIn={Boolean(userId)} />
       </div>
     </header>
   );

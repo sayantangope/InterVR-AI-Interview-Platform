@@ -15,7 +15,7 @@ import {
   User as UserIcon,
   FileText,
 } from "lucide-react";
-import { createClient } from "@/utils/supabase/client";
+import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-client";
 
 const onboardingSchema = z.object({
   fullName: z.string().min(2, "Full name is required"),
@@ -57,7 +57,6 @@ export function OnboardingForm() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const router = useRouter();
-  const supabase = createClient();
 
   const {
     register,
@@ -118,60 +117,16 @@ export function OnboardingForm() {
     }
 
     setIsSubmitting(true);
-    let resumeUrl = "";
 
     try {
-      // 1. Get current authenticated user
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-      if (userError || !user)
-        throw new Error("Please sign in to complete onboarding.");
+      // 1. Upload the resume (the server validates it and chooses the key)
+      const resumeId = await uploadResume(file);
 
-      // 2. Upload resume to Supabase Storage
-      const fileExt = file.name.split(".").pop();
-      const filePath = `${user.id}/${Math.random()}.${fileExt}`;
-      const { error: uploadError } = await supabase.storage
-        .from("resumes")
-        .upload(filePath, file);
+      // 2. Save onboarding details to the profile
+      await saveProfile(data);
 
-      if (uploadError) throw new Error("Failed to upload resume");
-
-      // Get public URL
-      const { data: publicUrlData } = supabase.storage
-        .from("resumes")
-        .getPublicUrl(filePath);
-
-      resumeUrl = publicUrlData.publicUrl;
-
-      // 3. Save onboarding details to users table
-      const { error: dbError } = await supabase.from("users").upsert({
-        id: user.id, // Primary key
-        full_name: data.fullName,
-        country: data.country,
-        state: data.state,
-        institution_name: data.institutionName,
-        year_of_study: data.yearOfStudy,
-        cgpa: data.cgpa,
-        tech_stack: data.techStack,
-        resume_url: resumeUrl,
-        onboarding_completed: true,
-        updated_at: new Date().toISOString(),
-      });
-
-      if (dbError) throw new Error(dbError.message || "Failed to save profile");
-
-      // Fire-and-forget: trigger background resume processing via Gemini
-      if (resumeUrl) {
-        fetch("/api/process-resume", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ resumeUrl, userId: user.id }),
-        }).catch((err) =>
-          console.error("Background resume processing failed:", err),
-        );
-      }
+      // 3. Fire-and-forget: parse the resume with Gemini in the background
+      startResumeParsing(resumeId);
 
       toast.success("Profile setup complete! Welcome to InterVR.");
       router.push("/dashboard");

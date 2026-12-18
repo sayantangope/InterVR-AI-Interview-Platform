@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import Meyda from "meyda";
+import { auth } from "@clerk/nextjs/server";
 
 export const runtime = "edge";
 
 export async function POST(req: NextRequest) {
+  // Edge runtime: use Clerk directly (the shared guards import MongoDB).
+  const { userId } = await auth();
+  if (!userId) {
+    return NextResponse.json({ error: "Please sign in to continue.", code: "unauthenticated" }, { status: 401 });
+  }
   try {
     const arrayBuffer = await req.arrayBuffer();
     const alignedBuffer = arrayBuffer.slice(

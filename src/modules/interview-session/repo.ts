@@ -1,0 +1,188 @@
+import { trusted } from "mongoose";
+import { InterviewSession, type SessionStatus } from "@/models";
+import { assertUserId, toObjectId } from "../ids";
+
+export interface GradingInput {
+  accuracy: number;
+  depth: number;
+  communication: number;
+  confidence?: number;
+  overall: number; // all scores 0-10, enforced by the model
+  feedback: string;
+  needsFollowup?: boolean;
+  followupQuestion?: string;
+  model?: string;
+  promptVersion?: string;
+  latencyMs?: number;
+}
+
+export interface CodeAnalysisInput {
+  verdict?: "pass" | "partial" | "fail";
+  timeComplexity?: string;
+  spaceComplexity?: string;
+  correctnessScore?: number;
+  qualityScore?: number;
+  testsPassed?: number;
+  feedback?: string;
+}
+
+export interface AttemptInput {
+  attempt: number;
+  transcript?: string;
+  code?: string;
+  codeLanguage?: string;
+  audioKey?: string;
+  durationMs?: number;
+  idempotencyKey: string;
+  createdAt?: Date;
+  grading?: GradingInput;
+  codeAnalysis?: CodeAnalysisInput;
+}
+
+export interface NewQuestionInput {
+  text: string;
+  expectedOutline?: string;
+  difficulty?: "easy" | "medium" | "hard";
+  category?: "conceptual" | "practical" | "scenario" | "coding";
+  isFollowup?: boolean;
+  parentPosition?: number;
+}
+
+export interface NewSessionInput {
+  topic: string;
+  difficulty: string;
+  duration: string;
+  tone: string;
+  interviewer: "male" | "female";
+  jdText?: string;
+}
+
+/** The server always starts a session as 'pending' with no questions. */
+export function createSession(userId: string, input: NewSessionInput) {
+  return InterviewSession.create({
+    userId: assertUserId(userId),
+    topic: input.topic,
+    difficulty: input.difficulty,
+    duration: input.duration,
+    tone: input.tone,
+    interviewer: input.interviewer,
+    jdText: input.jdText,
+    status: "pending",
+    questions: [],
+  });
+}
+
+export function getSession(userId: string, sessionId: string) {
+  return InterviewSession.findOne({
+    _id: toObjectId(sessionId),
+    userId: assertUserId(userId),
+  }).lean();
+}
+
+export function listSessions(userId: string, limit = 50) {
+  return InterviewSession.find({ userId: assertUserId(userId) })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .lean();
+}
+
+/**
+ * Compare-and-set status change. Returns true only if the session was owned by
+ * `userId` and currently in one of the `from` states (e.g. only 'pending' or
+ * 'failed' may move to 'generating', P16).
+ */
+export async function transitionStatus(
+  userId: string,
+  sessionId: string,
+  from: SessionStatus[],
+  to: SessionStatus,
+  extra: Record<string, unknown> = {},
+): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId), status: trusted({ $in: from }) },
+    { $set: { status: to, ...extra } },
+  );
+  return res.modifiedCount === 1;
+}
+
+/** Store generated questions; only valid while the session is 'generating'. */
+export async function setQuestions(
+  userId: string,
+  sessionId: string,
+  questions: NewQuestionInput[],
+): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId), status: "generating" },
+    {
+      $set: {
+        questions: questions.map((q, i) => ({ ...q, position: i, attempts: [] })),
+        status: "ready",
+      },
+    },
+    { runValidators: true },
+  );
+  return res.modifiedCount === 1;
+}
+
+/**
+ * Atomically append an attempt to one question (never read-modify-write the
+ * whole array, P8). Idempotent: a repeated idempotencyKey is a no-op.
+ * Returns true if the attempt was added.
+ */
+export async function addAttempt(
+  sessionId: string,
+  userId: string,
+  position: number,
+  attempt: AttemptInput,
+): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    {
+      _id: toObjectId(sessionId),
+      userId: assertUserId(userId),
+      "questions.position": position,
+      // trusted(): sanitizeFilter would otherwise treat our own $ne as a literal.
+      "questions.attempts.idempotencyKey": trusted({ $ne: attempt.idempotencyKey }),
+    },
+    { $push: { "questions.$[q].attempts": attempt } },
+    { arrayFilters: [{ "q.position": position }], runValidators: true },
+  );
+  return res.modifiedCount === 1;
+}
+
+/** Atomically set the grading on one attempt. */
+export async function setGrading(
+  sessionId: string,
+  userId: string,
+  position: number,
+  attemptNo: number,
+  grading: GradingInput,
+): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId) },
+    { $set: { "questions.$[q].attempts.$[a].grading": grading } },
+    {
+      arrayFilters: [{ "q.position": position }, { "a.attempt": attemptNo }],
+      runValidators: true,
+    },
+  );
+  return res.modifiedCount === 1;
+}
+
+/** Atomically set the code analysis on one attempt. */
+export async function setCodeAnalysis(
+  sessionId: string,
+  userId: string,
+  position: number,
+  attemptNo: number,
+  analysis: CodeAnalysisInput,
+): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId) },
+    { $set: { "questions.$[q].attempts.$[a].codeAnalysis": analysis } },
+    {
+      arrayFilters: [{ "q.position": position }, { "a.attempt": attemptNo }],
+      runValidators: true,
+    },
+  );
+  return res.modifiedCount === 1;
+}
