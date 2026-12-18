@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { createClient } from "@/utils/supabase/client";
 import { preloadInterviewer } from "@/lib/interviewer/preload";
 import InterviewerChoice from "@/components/interviewer/InterviewerChoice";
 import { DEFAULT_INTERVIEWER, normalizeInterviewer, type InterviewerId } from "@/lib/interviewer/profiles";
@@ -46,8 +45,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-const supabase = createClient();
 
 const MONTH_NAMES = [
   "Jan",
@@ -176,36 +173,19 @@ export default function DashboardPage() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        if (!user) {
+        const [profileRes, sessionsRes] = await Promise.all([
+          fetch("/api/me/profile"),
+          fetch("/api/sessions"),
+        ]);
+        if (profileRes.status === 401 || sessionsRes.status === 401) {
           router.push("/login");
           return;
         }
+        if (!sessionsRes.ok) throw new Error("Failed to load sessions");
 
-        // Fetch user profile
-        const { data: profile } = await supabase
-          .from("users")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-        setUserData(profile);
-
-        // Fetch recent sessions and their reports
-        const { data: sessData, error: sessError } = await supabase
-          .from("interview_sessions")
-          .select(
-            `
-                        *,
-                        reports: interview_reports(*)
-                    `,
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false })
-          .limit(10);
-
-        if (sessError) throw sessError;
+        // Profile and recent sessions (each with its report score, if any)
+        if (profileRes.ok) setUserData((await profileRes.json()).profile);
+        const sessData: any[] = (await sessionsRes.json()).sessions;
 
         // Map sessions to UI format
         const mappedInterviews = (sessData || []).map((sess: any) => {
@@ -292,33 +272,21 @@ export default function DashboardPage() {
     setIsStarting(true);
     void preloadInterviewer(interviewer);
     try {
-      const {
-        data: { user },
-        error: authError,
-      } = await supabase.auth.getUser();
-      if (authError || !user) throw new Error("Please sign in first.");
-
-      const {
-        data: { session: authSession },
-      } = await supabase.auth.getSession();
-      const token = authSession?.access_token || "";
-
-      const { data: session, error: sessionError } = await supabase
-        .from("interview_sessions")
-        .insert({
-          user_id: user.id,
-          topic: selectedTopics.join(", "),
+      const createRes = await fetch("/api/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topics: selectedTopics,
           difficulty,
           duration,
           tone,
           interviewer,
-          status: "pending",
-        })
-        .select()
-        .single();
-
-      if (sessionError || !session)
-        throw new Error(sessionError?.message || "Failed to create session");
+        }),
+      });
+      const created = await createRes.json().catch(() => null);
+      if (!createRes.ok || !created?.sessionId)
+        throw new Error(created?.error || "Failed to create session");
+      const session = { id: created.sessionId as string };
 
       toast.loading("Generating interview questions...", {
         id: "gen-questions",
@@ -326,10 +294,7 @@ export default function DashboardPage() {
 
       const genResponse = await fetch("/api/generate-questions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId: session.id }),
       });
 

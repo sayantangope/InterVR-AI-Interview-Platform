@@ -1,0 +1,47 @@
+import type { InterviewSessionDoc } from "@/models";
+
+type QuestionLike = Pick<InterviewSessionDoc["questions"][number], "position" | "text" | "category" | "difficulty">;
+
+type SessionLike = Pick<
+  InterviewSessionDoc,
+  "topic" | "difficulty" | "duration" | "tone" | "interviewer" | "status"
+> & { _id: unknown; questions: QuestionLike[] };
+
+/**
+ * Session for the interview room. Rubrics (expectedOutline), grades and other
+ * answers are never sent: the server owns them.
+ */
+export function toClientSession(session: SessionLike) {
+  return {
+    id: String(session._id),
+    topic: session.topic,
+    difficulty: session.difficulty,
+    duration: session.duration,
+    tone: session.tone,
+    interviewer: session.interviewer,
+    status: session.status,
+    questions: [...session.questions]
+      .sort((a, b) => a.position - b.position)
+      .map((q) => ({
+        id: q.position + 1,
+        question: q.text,
+        category: q.category ?? "conceptual",
+        difficulty: q.difficulty ?? "medium",
+      })),
+  };
+}
+
+/** Row for the dashboard / profile analytics (same keys the UI already reads). */
+export function toClientSessionListItem(
+  session: Pick<SessionLike, "topic" | "tone" | "status"> & { _id: unknown; createdAt?: Date },
+  report: { _id: unknown; overallScore: number } | null,
+) {
+  return {
+    id: String(session._id),
+    topic: session.topic,
+    tone: session.tone,
+    status: session.status,
+    created_at: (session.createdAt ?? new Date(0)).toISOString(),
+    reports: report ? [{ id: String(report._id), overall_score: report.overallScore }] : [],
+  };
+}

@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
 import InterviewerPanel from "@/components/interviewer/InterviewerPanel";
 import { preloadInterviewer } from "@/lib/interviewer/preload";
 import { normalizeInterviewer, type InterviewerId } from "@/lib/interviewer/profiles";
@@ -50,8 +49,6 @@ interface Question {
   question: string;
   category: string;
   difficulty: string;
-  expected_answer_outline: string;
-  follow_up_hint: string;
   answer_transcript?: string;
   grading?: GradingResult;
 }
@@ -81,11 +78,9 @@ export default function InterviewRoomPage() {
   const params = useParams();
   const router = useRouter();
   const sessionId = params.sessionId as string;
-  const supabase = createClient();
 
   const [phase, setPhase] = useState<InterviewPhase>("loading");
   const [session, setSession] = useState<InterviewSession | null>(null);
-  const [userContext, setUserContext] = useState<Record<string, unknown> | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [currentQuestion, setCurrentQuestion] = useState<Question | null>(null);
@@ -99,7 +94,6 @@ export default function InterviewRoomPage() {
   const [error, setError] = useState("");
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
-  const [authToken, setAuthToken] = useState("");
   const [answerError, setAnswerError] = useState("");
   const [processingLabel, setProcessingLabel] = useState("");
   const [reportError, setReportError] = useState("");
@@ -255,24 +249,13 @@ export default function InterviewRoomPage() {
   // ── Load Session ───────────────────────────────────────────────────────────
   useEffect(() => {
     const load = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) {
+      const res = await fetch(`/api/sessions/${sessionId}`);
+      if (res.status === 401) {
         setError("Not authenticated");
         setPhase("error");
         return;
       }
-
-      const { data: { session: authSession } } = await supabase.auth.getSession();
-      setAuthToken(authSession?.access_token || "");
-
-      const { data: sess } = await supabase
-        .from("interview_sessions")
-        .select("*")
-        .eq("id", sessionId)
-        .eq("user_id", user.id)
-        .single();
+      const sess: InterviewSession | null = res.ok ? (await res.json()).session : null;
 
       if (!sess || !sess.questions?.length) {
         setError("Session not found or questions missing");
@@ -280,18 +263,9 @@ export default function InterviewRoomPage() {
         return;
       }
 
-      const { data: ctx } = await supabase
-        .from("users")
-        .select(
-          "full_name, institution_name, year_of_study, tech_stack, processed_resume",
-        )
-        .eq("id", user.id)
-        .single();
-
       setSession(sess);
       setQuestions(sess.questions);
       setCurrentQuestion(sess.questions[0]);
-      setUserContext(ctx);
       setPhase("ready");
 
       // Start the webcam for anti-cheat
@@ -309,7 +283,7 @@ export default function InterviewRoomPage() {
       }
     };
     load();
-  }, [sessionId, supabase]);
+  }, [sessionId]);
 
   // ── Anti-Cheat Periodic Reporting ──────────────────────────────────────────
   useEffect(() => {
@@ -360,15 +334,12 @@ export default function InterviewRoomPage() {
     const interval = setInterval(async () => {
       const allEvents = browserAntiCheat.events;
       const newEvents = allEvents.slice(lastFlushedEventIndexRef.current);
-      if (newEvents.length === 0 || !session?.id || !authToken) return;
+      if (newEvents.length === 0 || !session?.id) return;
 
       try {
         await fetch("/api/browser-anti-cheat", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${authToken}`,
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             sessionId: session.id,
             newEvents,
@@ -387,7 +358,7 @@ export default function InterviewRoomPage() {
     }, 10_000); // flush every 10 seconds
 
     return () => clearInterval(interval);
-  }, [browserAntiCheat, phase, session?.id, authToken]);
+  }, [browserAntiCheat, phase, session?.id]);
 
   // ── Browser Anti-Cheat Warning Chime ──────────────────────────────────────
   useEffect(() => {
@@ -701,17 +672,12 @@ export default function InterviewRoomPage() {
       setTranscript(answerText);
       setProcessingLabel("Grading your answer…");
 
-      // Refresh the token for long interviews rather than reusing an expired
-      // token captured when the room was first opened.
-      const { data: { session: authSession } } = await supabase.auth.getSession();
-      const token = authSession?.access_token;
-      if (!token) throw new Error("Your sign-in has expired. Please sign in again.");
-      setAuthToken(token);
-      const questionToGrade = isFollowup ? { ...currentQuestion, question: followupText } : currentQuestion;
+      // The server loads the question, rubric and candidate context itself;
+      // the client only says which question and whether it is the follow-up.
       const response = await fetch("/api/interview/grade", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ sessionId, questionIndex: currentQIndex, question: questionToGrade, answer: answerText, userContext }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, questionIndex: currentQIndex, answer: answerText, isFollowup }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(40_000)]),
       });
       const data = await response.json();
@@ -783,21 +749,26 @@ export default function InterviewRoomPage() {
   const generateReport = async () => {
     setReportError("");
     try {
-      const { data: { session: authSession } } = await supabase.auth.getSession();
+      // Send any integrity events not flushed yet: the server builds the
+      // integrity summary from stored events, not from the client.
+      const pendingEvents = browserAntiCheat.events.slice(lastFlushedEventIndexRef.current);
+      if (pendingEvents.length > 0) {
+        await fetch("/api/browser-anti-cheat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId, newEvents: pendingEvents }),
+        })
+          .then((r) => {
+            if (r.ok) lastFlushedEventIndexRef.current = browserAntiCheat.events.length;
+          })
+          .catch(() => {});
+      }
+
       const res = await fetch("/api/interview/report", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${authSession?.access_token || authToken}` },
+        headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(60_000),
-        body: JSON.stringify({
-          sessionId,
-          browserAntiCheatSummary: {
-            tabSwitchCount: browserAntiCheat.tabSwitchCount,
-            windowBlurCount: browserAntiCheat.windowBlurCount,
-            pasteCount: browserAntiCheat.pasteCount,
-            isFlagged: browserAntiCheat.isFlagged,
-            totalEvents: browserAntiCheat.events.length,
-          },
-        }),
+        body: JSON.stringify({ sessionId }),
       });
       const data = await res.json();
       if (!res.ok || !data.reportId) throw new Error(data.error || "Could not generate your report.");
@@ -813,24 +784,10 @@ export default function InterviewRoomPage() {
     setSubmittedCode(code);
 
     try {
-      const { data: { session: authSession } } = await supabase.auth.getSession();
-      const token = authSession?.access_token || "";
-
       const res = await fetch("/api/interview/analyze-code", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          sessionId,
-          questionIndex: currentQIndex,
-          question: currentQuestion?.question,
-          code,
-          language,
-          userContext,
-          expectedAnswerOutline: currentQuestion?.expected_answer_outline,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, questionIndex: currentQIndex, code, language }),
       });
 
       const data = await res.json();

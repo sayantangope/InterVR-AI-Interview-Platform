@@ -1,3 +1,4 @@
+import { trusted, type Types } from "mongoose";
 import { Report, type ReportDoc } from "@/models";
 import { assertUserId, toObjectId } from "../ids";
 
@@ -28,4 +29,12 @@ export function getReportBySession(userId: string, sessionId: string) {
 
 export function listReports(userId: string, limit = 50) {
   return Report.find({ userId: assertUserId(userId) }).sort({ createdAt: -1 }).limit(limit).lean();
+}
+
+/** Reports for a set of the user's sessions (dashboard list), one query. */
+export function listReportsForSessions(userId: string, sessionIds: Types.ObjectId[]) {
+  return Report.find({
+    userId: assertUserId(userId),
+    sessionId: trusted({ $in: sessionIds }),
+  }).lean();
 }
