@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { Types } from "mongoose";
 import { InvalidIdError, toObjectId } from "@/modules/ids";
+import { ModelOutputError } from "@/lib/model-output";
 
 export type AuthErrorCode = "unauthenticated" | "forbidden" | "not_found";
 
@@ -54,7 +55,7 @@ export function makeGuards<S extends { userId: string }>(deps: GuardDeps<S>) {
 }
 
 /** Safe 4xx JSON for validation failures a route detects itself. */
-export function jsonError(status: 400 | 409 | 413 | 415, message: string, code = "bad_request") {
+export function jsonError(status: 400 | 404 | 409 | 413 | 415, message: string, code = "bad_request") {
   return NextResponse.json({ error: message, code }, { status });
 }
 
@@ -69,6 +70,12 @@ export function toErrorResponse(err: unknown): NextResponse {
   }
   if (err instanceof ZodError || err instanceof InvalidIdError) {
     return NextResponse.json({ error: "Invalid request.", code: "bad_request" }, { status: 400 });
+  }
+  if (err instanceof ModelOutputError) {
+    return NextResponse.json(
+      { error: "The AI service returned an unusable response. Please retry.", code: "bad_model_output" },
+      { status: 502 },
+    );
   }
   // Log only the error type: messages can contain personal data.
   console.error("Unhandled API error:", err instanceof Error ? err.name : typeof err);

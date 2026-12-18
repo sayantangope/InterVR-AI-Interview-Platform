@@ -31,3 +31,38 @@ export function continuationLabel(grading: GradingResult | null, isFollowup: boo
   if (grading?.needs_followup && grading.followup_question && !isFollowup) return "Answer Follow-up";
   return isLastQuestion ? "Finish Interview" : "Next Question";
 }
+
+/** Shape stored on an attempt (camelCase, see the InterviewSession model). */
+export interface StoredGrading {
+  accuracy: number;
+  depth: number;
+  communication: number;
+  confidence?: number;
+  overall: number;
+  feedback: string;
+  needsFollowup: boolean;
+  followupQuestion?: string;
+  model?: string;
+  promptVersion?: string;
+  latencyMs?: number;
+}
+
+const clampScore = (n: number) => Math.min(10, Math.max(0, n));
+
+/** Validated model output -> database shape. Scores are clamped to 0-10 (P5). */
+export function toStoredGrading(
+  g: GradingResult,
+  meta: { model: string; promptVersion: string; latencyMs: number },
+): StoredGrading {
+  return {
+    accuracy: clampScore(g.accuracy_score),
+    depth: clampScore(g.depth_score),
+    communication: clampScore(g.communication_score),
+    confidence: typeof g.confidence_score === "number" ? clampScore(g.confidence_score) : undefined,
+    overall: clampScore(g.overall_score),
+    feedback: g.feedback,
+    needsFollowup: g.needs_followup,
+    followupQuestion: g.needs_followup ? g.followup_question : undefined,
+    ...meta,
+  };
+}

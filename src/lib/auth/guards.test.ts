@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Types } from "mongoose";
 import { z } from "zod";
+import { ModelOutputError } from "@/lib/model-output";
 import { AuthError, makeGuards, toErrorResponse } from "./guards.core";
 
 const SESSION_ID = new Types.ObjectId().toString();
@@ -91,6 +92,12 @@ describe("toErrorResponse", () => {
     const res = toErrorResponse(parsed.error);
     assert.equal(res.status, 400);
     assert.equal((await res.json()).code, "bad_request");
+  });
+
+  it("maps unusable model output to 502, not a client error", async () => {
+    const res = toErrorResponse(new ModelOutputError());
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).code, "bad_model_output");
   });
 
   it("hides the message of unexpected errors", async () => {

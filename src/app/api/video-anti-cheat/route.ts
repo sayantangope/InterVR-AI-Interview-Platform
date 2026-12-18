@@ -1,88 +1,54 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { requireSessionOwner, toErrorResponse } from "@/lib/auth/guards";
+import { insertEvents } from "@/modules/integrity/repo";
 
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-interface AntiCheatEvent {
-  sessionId: string;
-  timestamp: number;
-  yaw: number;
-  pitch: number;
-  roll?: number;
-  gazeX: number;
-  gazeY: number;
-  isFlagged: boolean;
-  isLookingAway?: boolean;
-  isGazeOffCenter?: boolean;
-}
-
-// ── POST Handler ───────────────────────────────────────────────────────────────
+const bodySchema = z.object({
+  sessionId: z.string(),
+  timestamp: z.number().int().positive().max(8_640_000_000_000_000),
+  yaw: z.number().finite(),
+  pitch: z.number().finite(),
+  gazeX: z.number().finite(),
+  gazeY: z.number().finite(),
+});
 
 /**
- * Receives anti-cheat status snapshots from the client-side hook.
- * Acts as an event sink for logging / persisting flagged events.
- *
- * In production, this would write to a database or audit log.
- * For now, it validates the payload and acknowledges receipt.
+ * Receives gaze/head-pose snapshots from the client hook. The thresholds are
+ * re-checked here (the client's own flags are ignored) and flagged snapshots
+ * are stored as integrity events for the report (P13).
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as AntiCheatEvent;
+    const body = bodySchema.parse(await req.json().catch(() => null));
+    const { userId } = await requireSessionOwner(body.sessionId);
 
-    // ── Validate required fields ───────────────────────────────────────────
-    if (!body.sessionId || typeof body.sessionId !== "string") {
-      return NextResponse.json(
-        { error: "Missing or invalid sessionId" },
-        { status: 400 },
-      );
-    }
-
-    if (typeof body.timestamp !== "number") {
-      return NextResponse.json(
-        { error: "Missing or invalid timestamp" },
-        { status: 400 },
-      );
-    }
-
-    if (typeof body.yaw !== "number" || typeof body.pitch !== "number") {
-      return NextResponse.json(
-        { error: "Missing or invalid yaw/pitch values" },
-        { status: 400 },
-      );
-    }
-
-    if (typeof body.gazeX !== "number" || typeof body.gazeY !== "number") {
-      return NextResponse.json(
-        { error: "Missing or invalid gazeX/gazeY values" },
-        { status: 400 },
-      );
-    }
-
-    // ── Server-side validation of flags ────────────────────────────────────
-    // Re-check the thresholds server-side so the client can't lie about flags
     const YAW_THRESHOLD = 15;
     const PITCH_THRESHOLD = 12;
     const GAZE_EDGE = 0.15;
 
     const serverIsLookingAway =
-      Math.abs(body.yaw) > YAW_THRESHOLD ||
-      Math.abs(body.pitch) > PITCH_THRESHOLD;
-
+      Math.abs(body.yaw) > YAW_THRESHOLD || Math.abs(body.pitch) > PITCH_THRESHOLD;
     const serverIsGazeOffCenter =
       body.gazeX < GAZE_EDGE ||
       body.gazeX > 1 - GAZE_EDGE ||
       body.gazeY < GAZE_EDGE ||
       body.gazeY > 1 - GAZE_EDGE;
-
     const serverIsFlagged = serverIsLookingAway || serverIsGazeOffCenter;
 
-    // ── Log the event (replace with DB write in production) ────────────────
     if (serverIsFlagged) {
-      console.log(
-        `[VideoAntiCheat] FLAGGED session=${body.sessionId} ` +
-          `yaw=${body.yaw.toFixed(1)}° pitch=${body.pitch.toFixed(1)}° ` +
-          `gaze=(${body.gazeX.toFixed(2)}, ${body.gazeY.toFixed(2)}) ` +
-          `lookAway=${serverIsLookingAway} gazeOff=${serverIsGazeOffCenter}`,
-      );
+      const round = (n: number) => Math.round(n * 100) / 100;
+      await insertEvents(userId, body.sessionId, [
+        {
+          type: serverIsLookingAway ? "gaze_away" : "gaze_off_center",
+          payload: {
+            yaw: round(body.yaw),
+            pitch: round(body.pitch),
+            gazeX: round(body.gazeX),
+            gazeY: round(body.gazeY),
+          },
+          clientTs: new Date(body.timestamp),
+        },
+      ]);
     }
 
     return NextResponse.json({
@@ -93,11 +59,7 @@ export async function POST(req: NextRequest) {
         isGazeOffCenter: serverIsGazeOffCenter,
       },
     });
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    return NextResponse.json(
-      { error: "Processing failed", details: message },
-      { status: 500 },
-    );
+  } catch (error) {
+    return toErrorResponse(error);
   }
 }

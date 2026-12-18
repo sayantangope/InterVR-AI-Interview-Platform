@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AccessToken } from "livekit-server-sdk";
+import { requireUser, toErrorResponse } from "@/lib/auth/guards";
 
 export async function POST(request: NextRequest) {
     try {
-        const { sessionId, userId, userName } = await request.json();
+        // Identity comes from the Clerk session, never from the request body.
+        const { userId } = await requireUser();
+        const { sessionId, userName } = await request.json();
 
-        if (!sessionId || !userId) {
-            return NextResponse.json({ error: "Missing sessionId or userId" }, { status: 400 });
+        if (!sessionId) {
+            return NextResponse.json({ error: "Missing sessionId" }, { status: 400 });
         }
 
         const apiKey = process.env.LIVEKIT_API_KEY!;
@@ -34,11 +37,7 @@ export async function POST(request: NextRequest) {
             wsUrl,
             roomName,
         });
-    } catch (error: any) {
-        console.error("LiveKit token error:", error);
-        return NextResponse.json(
-            { error: error.message || "Failed to generate token" },
-            { status: 500 }
-        );
+    } catch (error) {
+        return toErrorResponse(error);
     }
 }
