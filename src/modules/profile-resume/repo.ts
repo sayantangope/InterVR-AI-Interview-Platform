@@ -23,10 +23,14 @@ export function upsertProfileFromClerk(
   userId: string,
   data: { email?: string; name?: string; imageUrl?: string },
 ) {
-  const { email, name, imageUrl } = data;
+  // Only set fields Clerk actually sent, so a sparse event never wipes data.
+  const set: Record<string, string> = {};
+  for (const key of ["email", "name", "imageUrl"] as const) {
+    if (data[key]) set[key] = data[key];
+  }
   return Profile.findOneAndUpdate(
     { userId: assertUserId(userId) },
-    { $set: { email, name, imageUrl }, $setOnInsert: { onboardingCompleted: false } },
+    { $set: set, $setOnInsert: { onboardingCompleted: false } },
     { upsert: true, returnDocument: "after", runValidators: true },
   ).lean();
 }
