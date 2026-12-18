@@ -14,7 +14,7 @@ AI mock-interview platform. A 3D avatar interviewer asks questions tailored to y
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 + shadcn/ui, Vercel AI SDK with Gemini, AssemblyAI (STT), Unreal Speech (TTS), three.js / react-three-fiber (avatar), MediaPipe, Monaco.
 
-**Target stack (migration in progress, see [docs/PRD.md](docs/PRD.md) sections 3-4):** MongoDB Atlas + Mongoose, Clerk (Google sign-in), and AWS for the rest (S3, CloudFront, SES, SQS + Step Functions + Lambda, Amplify Hosting, CloudWatch, CDK), region `ap-south-1`. Supabase is being removed. Until the migration lands, the code on this branch still uses Supabase.
+**Target stack (migration in progress, see [docs/PRD.md](docs/PRD.md) sections 3-4):** MongoDB Atlas + Mongoose, Clerk (Google sign-in), and AWS for the rest (S3, CloudFront, SES, SQS + Step Functions + Lambda, Amplify Hosting, CloudWatch, CDK), region `ap-south-1`. Supabase has been removed: auth is Clerk and data is MongoDB. File storage is a local-disk driver (`STORAGE_DRIVER=local`) until S3 lands.
 
 ## Architecture
 
@@ -29,6 +29,15 @@ pnpm install
 cp .env.example .env.local   # then fill in the values
 pnpm dev                     # http://localhost:3000
 ```
+
+## Auth (Clerk)
+
+Sign-in is Clerk with Google only. Pages `/dashboard`, `/interview`, `/report`, `/profile` and `/onboarding` are protected by `src/proxy.ts`; API routes use the guards in `src/lib/auth/guards.ts` and answer JSON 401/403/404. A server layout sends users whose profile has `onboardingCompleted: false` to `/onboarding`.
+
+1. In the [Clerk dashboard](https://dashboard.clerk.com) create an application and enable **Google** only (turn off email/password). Development uses Clerk's shared Google credentials. For production, create a Google Cloud OAuth client (Web), paste its client ID and secret into Clerk under *SSO connections > Google* (custom credentials), and add the authorised redirect URI that Clerk shows.
+2. Copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from *API keys* into `.env.local`. Keep `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/login` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/signup`.
+3. Webhook: *Webhooks > Add endpoint* with URL `https://<host>/api/webhooks/clerk`, subscribed to `user.created`, `user.updated`, `user.deleted`. Put its signing secret in `CLERK_WEBHOOK_SIGNING_SECRET`.
+4. Locally, expose the dev server with a tunnel (for example `ngrok http 3000`) and use its URL for the endpoint; the dashboard's *Testing* tab can send sample events. Without a tunnel the profile is created on first visit by `getOrCreateProfile` (the webhook is still needed for updates and deletes).
 
 ## Environment variables
 
