@@ -6,7 +6,6 @@ import { generateText } from "ai";
 const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_GEMINI_API_KEY,
 });
-const NIM_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 
 function buildPrompt(
   userContext: any,
