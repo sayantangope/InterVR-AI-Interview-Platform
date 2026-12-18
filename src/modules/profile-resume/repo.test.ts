@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
-import { createResume, getProfile, getResume, updateEditableProfile, upsertProfileFromClerk } from "./repo";
+import { createResume, getLatestResume, getProfile, getResume, updateEditableProfile, upsertProfileFromClerk } from "./repo";
 
 before(startTestDb);
 beforeEach(clearTestDb);
@@ -35,4 +35,15 @@ test("resumes are scoped to their owner", async () => {
   assert.equal(r.status, "uploaded");
   assert.equal(await getResume("user_b", String(r._id)), null);
   assert.ok(await getResume("user_a", String(r._id)));
+});
+
+test("a new resume becomes the only active one and bumps the version", async () => {
+  const first = await createResume("user_a", "resumes/user_a/1.pdf");
+  const second = await createResume("user_a", "resumes/user_a/2.pdf");
+  await createResume("user_b", "resumes/user_b/1.pdf");
+  assert.equal(second.version, 2);
+  const latest = await getLatestResume("user_a");
+  assert.equal(String(latest!._id), String(second._id));
+  assert.equal((await getResume("user_a", String(first._id)))!.isActive, false);
+  assert.equal((await getLatestResume("user_b"))!.isActive, true);
 });

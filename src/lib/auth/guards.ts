@@ -4,7 +4,7 @@ import { connectDb } from "@/lib/db";
 import { InterviewSession } from "@/models";
 import { makeGuards } from "./guards.core";
 
-export { AuthError, toErrorResponse } from "./guards.core";
+export { AuthError, jsonError, toErrorResponse } from "./guards.core";
 
 export const { requireUser, requireSessionOwner } = makeGuards({
   auth: async () => {

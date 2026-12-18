@@ -15,7 +15,12 @@ interface ClerkEvent {
  */
 export async function handleClerkWebhook<R>(
   req: R,
-  deps: { verify: (req: R) => Promise<ClerkEvent>; connect: () => Promise<unknown> },
+  deps: {
+    verify: (req: R) => Promise<ClerkEvent>;
+    connect: () => Promise<unknown>;
+    /** Deletes the user's stored files (resumes) after their documents are gone. */
+    removeFiles?: (userId: string) => Promise<void>;
+  },
 ): Promise<NextResponse> {
   let evt: ClerkEvent;
   try {
@@ -33,7 +38,10 @@ export async function handleClerkWebhook<R>(
         if (data.id) await upsertProfileFromClerk(data.id, fieldsFromWebhookUser(data));
         break;
       case "user.deleted":
-        if (data.id) await deleteAllUserData(data.id);
+        if (data.id) {
+          await deleteAllUserData(data.id);
+          await deps.removeFiles?.(data.id);
+        }
         break;
       default:
         break; // other event types are acknowledged and ignored

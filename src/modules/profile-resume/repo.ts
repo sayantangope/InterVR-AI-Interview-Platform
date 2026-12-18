@@ -1,3 +1,4 @@
+import { trusted } from "mongoose";
 import { Profile, Resume, type ProfileDoc, type ResumeDoc } from "@/models";
 import { assertUserId, toObjectId } from "../ids";
 
@@ -58,8 +59,28 @@ export function deleteProfileData(userId: string) {
   ]);
 }
 
-export function createResume(userId: string, storageKey: string) {
-  return Resume.create({ userId: assertUserId(userId), storageKey });
+/** New resumes become the active one; older ones are kept but deactivated. */
+export async function createResume(userId: string, storageKey: string) {
+  const id = assertUserId(userId);
+  const latest = await Resume.findOne({ userId: id }).sort({ version: -1 }).lean();
+  const resume = await Resume.create({
+    userId: id,
+    storageKey,
+    version: (latest?.version ?? 0) + 1,
+    isActive: true,
+  });
+  await Resume.updateMany(
+    { userId: id, _id: trusted({ $ne: resume._id }), isActive: true },
+    { $set: { isActive: false } },
+  );
+  return resume;
+}
+
+/** The user's active resume in any status (processing, ready, failed). */
+export function getLatestResume(userId: string) {
+  return Resume.findOne({ userId: assertUserId(userId), isActive: true })
+    .sort({ createdAt: -1 })
+    .lean();
 }
 
 export function getResume(userId: string, resumeId: string) {
@@ -79,11 +100,17 @@ export function setResumeStatus(userId: string, resumeId: string, status: Resume
   );
 }
 
-export function setResumeParsed(
-  userId: string,
-  resumeId: string,
-  parsed: NonNullable<ResumeDoc["parsed"]>,
-) {
+/** Plain-object shape of a parsed resume (what the parser produces). */
+export interface ParsedResumeInput {
+  skills?: string[];
+  experience?: { role?: string; company?: string; duration?: string; highlights?: string[] }[];
+  projects?: { name?: string; techStack?: string[]; description?: string }[];
+  education?: { degree?: string; institution?: string; year?: string; gpa?: string };
+  certifications?: string[];
+  summary?: string;
+}
+
+export function setResumeParsed(userId: string, resumeId: string, parsed: ParsedResumeInput) {
   return Resume.updateOne(
     { _id: toObjectId(resumeId), userId: assertUserId(userId) },
     { $set: { parsed, status: "ready" } },

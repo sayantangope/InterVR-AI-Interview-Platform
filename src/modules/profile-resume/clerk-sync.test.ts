@@ -107,3 +107,14 @@ test("getOrCreateProfile creates from Clerk once, then reuses", async () => {
   assert.equal(clerkLoads, 1);
   assert.equal(await Profile.countDocuments({ userId: "user_f1" }), 1);
 });
+
+test("webhook: user.deleted also removes the user's stored files", async () => {
+  const removed: string[] = [];
+  const res = await handleClerkWebhook({} as never, {
+    verify: async () => ({ type: "user.deleted", data: { id: "user_gone", deleted: true } }),
+    connect: async () => {},
+    removeFiles: async (id) => { removed.push(id); },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(removed, ["user_gone"]);
+});

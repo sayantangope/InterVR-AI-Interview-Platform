@@ -53,6 +53,11 @@ export function makeGuards<S extends { userId: string }>(deps: GuardDeps<S>) {
   return { requireUser, requireSessionOwner };
 }
 
+/** Safe 4xx JSON for validation failures a route detects itself. */
+export function jsonError(status: 400 | 409 | 413 | 415, message: string, code = "bad_request") {
+  return NextResponse.json({ error: message, code }, { status });
+}
+
 /**
  * Maps a thrown error to a safe JSON response (P27): never leaks database or
  * provider messages. Phase 0 shape is `{ error: string, code }` because the

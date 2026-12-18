@@ -1,21 +1,12 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/utils/supabase/server";
+import { requireOnboardedUser } from "@/lib/auth/page-guards";
+import { getLatestResume } from "@/modules/profile-resume/repo";
+import { toClientProfile } from "@/modules/profile-resume/serializers";
 import { ProfileForm } from "@/components/ProfileForm";
 import AnalyticsGrid from "@/components/AnalyticsGrid";
 
 export default async function ProfilePage() {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: userDetails } = await supabase
-    .from("users")
-    .select("*")
-    .eq("id", user.id)
-    .single();
+  const { userId, profile } = await requireOnboardedUser();
+  const userDetails = toClientProfile(profile, await getLatestResume(userId));
 
   return (
     <div className="flex-1 min-h-screen py-10 px-4 md:px-8 lg:px-12 bg-background">
