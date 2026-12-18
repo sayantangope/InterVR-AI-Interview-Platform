@@ -10,5 +10,9 @@ import { shadcn } from "@clerk/themes";
  * without any extra wiring.
  */
 export function AppClerkProvider({ children }: { children: React.ReactNode }) {
-  return <ClerkProvider appearance={{ theme: shadcn }}>{children}</ClerkProvider>;
+  return <ClerkProvider appearance={{
+        theme: shadcn,
+        cssLayerName: "clerk",
+        options: { socialButtonsVariant: "blockButton" },
+      }}>{children}</ClerkProvider>;
 }
