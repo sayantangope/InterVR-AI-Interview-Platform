@@ -15,14 +15,27 @@ async function errorMessage(res: Response, fallback: string): Promise<string> {
   return typeof data?.error === "string" ? data.error : fallback;
 }
 
-/** Uploads a resume PDF; the server validates it and picks the storage key. */
+/**
+ * Uploads a resume PDF in two steps: the server picks the storage key and
+ * returns where to PUT (a presigned S3 URL, or the app's own route locally),
+ * then the browser sends the file there.
+ */
 export async function uploadResume(file: File): Promise<string> {
-  const form = new FormData();
-  form.set("file", file);
-  const res = await fetch("/api/me/resume", { method: "POST", body: form });
-  if (!res.ok) throw new Error(await errorMessage(res, "Failed to upload resume"));
-  const data = await res.json();
-  return data.resumeId as string;
+  const start = await fetch("/api/resumes/upload-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contentType: file.type, size: file.size }),
+  });
+  if (!start.ok) throw new Error(await errorMessage(start, "Failed to upload resume"));
+  const { resumeId, url, headers } = (await start.json()) as {
+    resumeId: string;
+    url: string;
+    headers: Record<string, string>;
+  };
+
+  const put = await fetch(url, { method: "PUT", headers, body: file });
+  if (!put.ok) throw new Error(await errorMessage(put, "Failed to upload resume"));
+  return resumeId;
 }
 
 export async function saveProfile(values: ProfileInput): Promise<void> {

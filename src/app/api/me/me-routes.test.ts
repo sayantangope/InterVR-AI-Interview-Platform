@@ -1,33 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
-import { Profile, Resume } from "@/models";
+import { Profile } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 
 const env = mockRouteEnv();
-let uploadDir: string;
-
 before(async () => {
-  uploadDir = await mkdtemp(path.join(os.tmpdir(), "intervr-uploads-"));
-  process.env.STORAGE_DRIVER = "local";
-  process.env.LOCAL_UPLOAD_DIR = uploadDir;
   await startTestDb();
 });
 beforeEach(async () => {
   await clearTestDb();
   env.signInAs("user_a");
 });
-after(async () => {
-  await stopTestDb();
-  await rm(uploadDir, { recursive: true, force: true });
-});
+after(stopTestDb);
 
 const profileRoute = () => import("./profile/route");
-const resumeRoute = () => import("./resume/route");
 
 function json(body: unknown, method = "PATCH") {
   return new NextRequest("http://localhost/api/me/profile", {
@@ -35,12 +23,6 @@ function json(body: unknown, method = "PATCH") {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   });
-}
-
-function upload(bytes: Buffer | string, type = "application/pdf") {
-  const form = new FormData();
-  form.set("file", new File([new Uint8Array(Buffer.from(bytes))], "cv.pdf", { type }));
-  return new NextRequest("http://localhost/api/me/resume", { method: "POST", body: form });
 }
 
 test("profile routes return 401 when signed out", async () => {
@@ -75,24 +57,4 @@ test("PATCH updates editable fields only", async () => {
   const stored = await Profile.findOne({ userId: "user_a" }).lean();
   assert.equal(stored!.plan, "free");
   assert.equal(stored!.credits, 0);
-});
-
-test("resume upload: 401 signed out, rejects non-PDF, accepts a PDF and stores it under the user's prefix", async () => {
-  const { POST } = await resumeRoute();
-  env.signInAs(null);
-  assert.equal((await POST(upload("%PDF-1.4 x"))).status, 401);
-
-  env.signInAs("user_a");
-  assert.equal((await POST(upload("not a pdf at all"))).status, 415);
-  assert.equal((await POST(upload("%PDF-1.4 x", "text/plain"))).status, 415);
-  assert.equal((await POST(upload(Buffer.alloc(5 * 1024 * 1024 + 1, 1)))).status, 413);
-  assert.equal(await Resume.countDocuments({}), 0);
-
-  const res = await POST(upload("%PDF-1.4 hello"));
-  assert.equal(res.status, 201);
-  const { resumeId } = await res.json();
-  const doc = await Resume.findById(resumeId).lean();
-  assert.equal(doc!.userId, "user_a");
-  assert.match(doc!.storageKey, /^resumes\/user_a\/[0-9a-f-]{36}\.pdf$/);
-  assert.equal((await readdir(path.join(uploadDir, "resumes", "user_a"))).length, 1);
 });
