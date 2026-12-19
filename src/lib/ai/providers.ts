@@ -4,6 +4,7 @@ import { generateObject } from "ai";
 import type { ZodType } from "zod";
 import { GEMINI_MODEL } from "@/lib/ai-model";
 import { ModelOutputError } from "@/lib/model-output";
+import { withRetry, type RetryOptions } from "./retry";
 
 export interface LLMFile {
   data: Buffer;
@@ -20,7 +21,10 @@ export interface LLMRequest<T> {
   /** Cancels the call (e.g. the HTTP request's own signal). */
   signal?: AbortSignal;
   timeoutMs?: number;
-  /** SDK-level retries; routes that must fail fast pass 0. */
+  /**
+   * Extra attempts after a 5xx/408/429, with exponential backoff and jitter.
+   * Default 2 (PRD 6). Calls that must fail fast (grading) pass 0.
+   */
   maxRetries?: number;
 }
 
@@ -61,38 +65,45 @@ export class GeminiProvider implements LLMProvider {
   readonly model = GEMINI_MODEL;
   private client?: ReturnType<typeof createGoogleGenerativeAI>;
 
+  constructor(private readonly retryHooks: Pick<RetryOptions, "sleep" | "random" | "baseDelayMs"> = {}) {}
+
   async generateObject<T>(request: LLMRequest<T>): Promise<LLMResult<T>> {
     // Created on first use so importing this module never needs the key.
     this.client ??= createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GEMINI_API_KEY });
-    const signals = [request.signal, request.timeoutMs ? AbortSignal.timeout(request.timeoutMs) : undefined];
-    const active = signals.filter((s): s is AbortSignal => Boolean(s));
-
     const started = performance.now();
     try {
-      const result = await generateObject({
-        model: this.client(this.model),
-        schema: request.schema,
-        system: request.system,
-        ...(request.files?.length
-          ? {
-              messages: [
-                {
-                  role: "user" as const,
-                  content: [
-                    { type: "text" as const, text: request.prompt },
-                    ...request.files.map((f) => ({
-                      type: "file" as const,
-                      data: f.data,
-                      mediaType: f.mediaType,
-                    })),
+      const result = await withRetry(
+        () => {
+          // Each attempt gets its own timeout; the caller's signal covers them all.
+          const signals = [request.signal, request.timeoutMs ? AbortSignal.timeout(request.timeoutMs) : undefined];
+          const active = signals.filter((s): s is AbortSignal => Boolean(s));
+          return generateObject({
+            model: this.client!(this.model),
+            schema: request.schema,
+            system: request.system,
+            ...(request.files?.length
+              ? {
+                  messages: [
+                    {
+                      role: "user" as const,
+                      content: [
+                        { type: "text" as const, text: request.prompt },
+                        ...request.files.map((f) => ({
+                          type: "file" as const,
+                          data: f.data,
+                          mediaType: f.mediaType,
+                        })),
+                      ],
+                    },
                   ],
-                },
-              ],
-            }
-          : { prompt: request.prompt }),
-        maxRetries: request.maxRetries,
-        abortSignal: active.length ? AbortSignal.any(active) : undefined,
-      });
+                }
+              : { prompt: request.prompt }),
+            maxRetries: 0, // retries are ours (withRetry), not the SDK's
+            abortSignal: active.length ? AbortSignal.any(active) : undefined,
+          });
+        },
+        { retries: request.maxRetries ?? 2, signal: request.signal, ...this.retryHooks },
+      );
       return {
         object: result.object as T,
         model: this.model,
