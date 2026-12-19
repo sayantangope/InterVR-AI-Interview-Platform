@@ -1,6 +1,6 @@
 import { trusted, type Types } from "mongoose";
 import { Report, type ReportDoc } from "@/models";
-import { assertUserId, isDuplicateKeyError, toObjectId } from "../ids";
+import { assertUserId, isDuplicateKeyError, toObjectId } from "@/lib/ids";
 
 export type NewReport = Omit<ReportDoc, "sessionId" | "userId">;
 

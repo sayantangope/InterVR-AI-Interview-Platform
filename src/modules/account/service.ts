@@ -7,7 +7,7 @@ import {
   Resume,
   UsageLedger,
 } from "@/models";
-import { assertUserId } from "../ids";
+import { assertUserId } from "@/lib/ids";
 
 /**
  * Deletes every document a user owns (Clerk user.deleted webhook, PRD 5).

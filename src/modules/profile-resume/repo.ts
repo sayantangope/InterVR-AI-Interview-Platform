@@ -1,6 +1,6 @@
 import { trusted } from "mongoose";
 import { Profile, Resume, type ProfileDoc, type ResumeDoc } from "@/models";
-import { assertUserId, toObjectId } from "../ids";
+import { assertUserId, toObjectId } from "@/lib/ids";
 
 /** The only fields a client may change on a profile (PRD section 4 write rules). */
 export const EDITABLE_PROFILE_FIELDS = [

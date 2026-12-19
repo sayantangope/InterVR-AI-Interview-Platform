@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 import { Report } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { createReportOnce, getReport } from "./repo";
-import { isDuplicateKeyError } from "../ids";
+import { isDuplicateKeyError } from "@/lib/ids";
 
 const data = {
   overallScore: 80,

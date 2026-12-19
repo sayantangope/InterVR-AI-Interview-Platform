@@ -1,6 +1,6 @@
 import { trusted } from "mongoose";
 import { InterviewSession, type SessionStatus } from "@/models";
-import { assertUserId, toObjectId } from "../ids";
+import { assertUserId, toObjectId } from "@/lib/ids";
 
 export interface GradingInput {
   accuracy: number;

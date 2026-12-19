@@ -1,5 +1,5 @@
 import { IntegrityEvent } from "@/models";
-import { assertUserId, toObjectId } from "../ids";
+import { assertUserId, toObjectId } from "@/lib/ids";
 
 export interface NewIntegrityEvent {
   type: string;

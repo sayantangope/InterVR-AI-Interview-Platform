@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getEnv } from "@/lib/env";
-import { AuthError, requireUser, toErrorResponse } from "@/lib/auth/guards";
+import { requireUser, toErrorResponse } from "@/lib/auth/guards";
+import { AppError } from "@/lib/errors";
 import { INTERVIEWERS, isInterviewerId, normalizeInterviewer } from "@/lib/interviewer/profiles";
 
 export async function GET() {
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
       headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Provider": "unrealspeech" },
     });
   } catch (error) {
-    if (error instanceof AuthError) return toErrorResponse(error);
+    if (error instanceof AppError) return toErrorResponse(error);
     console.error("[TTS] Request failed:", error);
     return NextResponse.json({ error: "Dedicated voice request failed or timed out." }, { status: 502 });
   }

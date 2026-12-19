@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { Types } from "mongoose";
 import { z } from "zod";
 import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
-import { AuthError, makeGuards, toErrorResponse } from "./guards.core";
+import { AppError, forbidden } from "@/lib/errors";
+import { makeGuards, toErrorResponse } from "./guards.core";
 
 const SESSION_ID = new Types.ObjectId().toString();
 
@@ -19,11 +20,11 @@ function guards(opts: { userId: string | null; session?: { userId: string } | nu
   return { ...g, connected: () => connected };
 }
 
-async function rejection(p: Promise<unknown>): Promise<AuthError> {
+async function rejection(p: Promise<unknown>): Promise<AppError> {
   try {
     await p;
   } catch (e) {
-    assert.ok(e instanceof AuthError, "expected an AuthError");
+    assert.ok(e instanceof AppError, "expected an AppError");
     return e;
   }
   throw new Error("expected rejection");
@@ -80,8 +81,8 @@ describe("requireSessionOwner", () => {
 });
 
 describe("toErrorResponse", () => {
-  it("maps AuthError to its status and a safe JSON body", async () => {
-    const res = toErrorResponse(new AuthError(403, "forbidden", "No."));
+  it("maps AppError to its status and a safe JSON body", async () => {
+    const res = toErrorResponse(forbidden("No."));
     assert.equal(res.status, 403);
     assert.deepEqual(await res.json(), { error: "No.", code: "forbidden" });
   });

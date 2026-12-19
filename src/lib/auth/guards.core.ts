@@ -1,22 +1,7 @@
 import { NextResponse } from "next/server";
-import { ZodError } from "zod";
 import type { Types } from "mongoose";
-import { InvalidIdError, toObjectId } from "@/modules/ids";
-import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
-
-export type AuthErrorCode = "unauthenticated" | "forbidden" | "not_found";
-
-/** Typed auth failure; `toErrorResponse` turns it into a JSON response. */
-export class AuthError extends Error {
-  constructor(
-    public readonly status: 401 | 403 | 404,
-    public readonly code: AuthErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = "AuthError";
-  }
-}
+import { describeError, forbidden, notFound, unauthenticated } from "@/lib/errors";
+import { toObjectId } from "@/lib/ids";
 
 export interface GuardDeps<S extends { userId: string }> {
   /** Clerk's auth() from @clerk/nextjs/server (injected so tests need no Clerk). */
@@ -29,7 +14,7 @@ export function makeGuards<S extends { userId: string }>(deps: GuardDeps<S>) {
   /** 401 unless a Clerk session exists. `userId` only ever comes from here. */
   async function requireUser(): Promise<{ userId: string }> {
     const { userId } = await deps.auth();
-    if (!userId) throw new AuthError(401, "unauthenticated", "Please sign in to continue.");
+    if (!userId) throw unauthenticated();
     return { userId };
   }
 
@@ -40,13 +25,13 @@ export function makeGuards<S extends { userId: string }>(deps: GuardDeps<S>) {
     try {
       id = toObjectId(sessionId);
     } catch {
-      throw new AuthError(404, "not_found", "Session not found.");
+      throw notFound("Session not found.");
     }
     await deps.connect();
     const session = await deps.findSessionById(id);
-    if (!session) throw new AuthError(404, "not_found", "Session not found.");
+    if (!session) throw notFound("Session not found.");
     if (session.userId !== userId) {
-      throw new AuthError(403, "forbidden", "You do not have access to this session.");
+      throw forbidden("You do not have access to this session.");
     }
     return { userId, session };
   }
@@ -60,44 +45,19 @@ export function jsonError(status: 400 | 404 | 409 | 413 | 415, message: string, 
 }
 
 /**
- * Maps a thrown error to a safe JSON response (P27): never leaks database or
- * provider messages. Phase 0 shape is `{ error: string, code }` because the
- * client reads `data.error` as a string.
+ * Legacy `{ error: string, code }` body, used until the routes move to /api/v1
+ * and the PRD envelope (errors.ts). Never leaks database or provider messages (P27).
  */
 export function toErrorResponse(err: unknown): NextResponse {
-  if (err instanceof AuthError) {
-    return NextResponse.json({ error: err.message, code: err.code }, { status: err.status });
-  }
-  if (err instanceof ZodError || err instanceof InvalidIdError) {
-    return NextResponse.json({ error: "Invalid request.", code: "bad_request" }, { status: 400 });
-  }
-  if (err instanceof ModelOutputError) {
-    return NextResponse.json(
-      { error: "The AI service returned an unusable response. Please retry.", code: "bad_model_output" },
-      { status: 502 },
+  const info = describeError(err);
+  if (!info.expected) {
+    // Log only the error type: messages can contain personal data.
+    const status = (err as { statusCode?: number } | null)?.statusCode;
+    console.error(
+      "Unhandled API error:",
+      err instanceof Error ? err.name : typeof err,
+      status ? `(provider status ${status})` : "",
     );
   }
-  if (err instanceof AiUnavailableError) {
-    return NextResponse.json(
-      { error: "The AI service is temporarily unavailable. Please retry in a moment.", code: "ai_unavailable" },
-      { status: 503 },
-    );
-  }
-  if (err instanceof AiTimeoutError) {
-    return NextResponse.json(
-      { error: "The AI service took too long to respond. Please retry.", code: "ai_timeout" },
-      { status: 504 },
-    );
-  }
-  // Log only the error type: messages can contain personal data.
-  const status = (err as { statusCode?: number } | null)?.statusCode;
-  console.error(
-    "Unhandled API error:",
-    err instanceof Error ? err.name : typeof err,
-    status ? `(provider status ${status})` : "",
-  );
-  return NextResponse.json(
-    { error: "Something went wrong. Please try again.", code: "internal" },
-    { status: 500 },
-  );
+  return NextResponse.json({ error: info.message, code: info.code }, { status: info.status });
 }
