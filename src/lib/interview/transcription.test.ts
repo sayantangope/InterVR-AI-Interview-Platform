@@ -13,7 +13,9 @@ test("short completed jobs return immediately and select the lower-latency model
     assert.deepEqual(JSON.parse(options.body as string).speech_models, ["universal-2"]);
     return Response.json({ id: "job-1", status: "completed", text: "  Validate the input.  " });
   });
-  assert.equal(await transcribeAudio(audio(), "test-key", new AbortController().signal), "Validate the input.");
+  const result = await transcribeAudio(audio(), "test-key", new AbortController().signal);
+  assert.equal(result.text, "Validate the input.");
+  assert.equal(result.audioSeconds, 0); // no audio_duration in the reply
   assert.equal(calls.length, 2);
 });
 
@@ -22,7 +24,7 @@ test("provider errors and empty transcripts are not mistaken for timed-out jobs"
   t.mock.method(globalThis, "fetch", async (url: string) => Response.json(url.endsWith("upload") ? { upload_url: "https://audio.example/answer" } : result));
   await assert.rejects(transcribeAudio(audio(), "test-key", new AbortController().signal), /Invalid audio format/);
   result = { id: "job-2", status: "completed", text: null };
-  assert.equal(await transcribeAudio(audio(), "test-key", new AbortController().signal), "");
+  assert.equal((await transcribeAudio(audio(), "test-key", new AbortController().signal)).text, "");
 });
 
 test("failed polling responses surface a recoverable error instead of waiting a minute", async (t) => {
@@ -45,4 +47,11 @@ test("cancellation aborts queued transcription and its polling delay", async (t)
   });
   await assert.rejects(transcribeAudio(audio(), "test-key", controller.signal), { name: "AbortError" });
   assert.equal(calls, 2);
+});
+
+test("the provider's audio duration is returned so the call can be costed", async (t) => {
+  t.mock.method(globalThis, "fetch", async (url: string) =>
+    Response.json(url.endsWith("upload") ? { upload_url: "https://audio.example/answer" } : { id: "j", status: "completed", text: "hi", audio_duration: 12.5 }),
+  );
+  assert.deepEqual(await transcribeAudio(audio(), "test-key", new AbortController().signal), { text: "hi", audioSeconds: 12.5 });
 });

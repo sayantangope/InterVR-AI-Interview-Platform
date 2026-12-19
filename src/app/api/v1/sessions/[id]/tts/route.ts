@@ -13,7 +13,10 @@ export const POST = withRoute<{ id: string }>(
     await enforceRateLimit("tts", userId);
     const input = ttsSchema.parse(await readJson(req));
     // Forward bytes as they arrive instead of buffering the provider's stream.
-    const audio = await streamTts({ text: input.text, interviewer: session.interviewer }, req.signal);
+    const audio = await streamTts({ text: input.text, interviewer: session.interviewer }, req.signal, {
+      userId,
+      sessionId: params.id,
+    });
     return new NextResponse(audio, {
       headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Provider": "unrealspeech" },
     });

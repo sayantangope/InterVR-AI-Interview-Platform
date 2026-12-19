@@ -17,7 +17,7 @@ export const POST = withRoute("speech.tts", async (req) => {
   const { userId } = await requireUser();
   await enforceRateLimit("tts", userId);
   const input = ttsSchema.parse(await readJson(req));
-  const audio = await streamTts(input, req.signal);
+  const audio = await streamTts(input, req.signal, { userId });
   return new NextResponse(audio, {
     headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store", "X-Speech-Provider": "unrealspeech" },
   });

@@ -4,6 +4,7 @@ import { getLLMProvider } from "@/lib/ai/providers";
 import { questionSetSchema } from "@/lib/ai/schemas";
 import { connectDb } from "@/lib/db";
 import { conflict, notFound } from "@/lib/errors";
+import { recordLlmUsage } from "../billing/service";
 import { getCandidateContext } from "../profile-resume/service";
 import {
   addAttempt,
@@ -74,10 +75,12 @@ export async function generateQuestions(userId: string, session: SessionRecord):
   try {
     const count = questionCountFor(session.duration);
     const ctx = await getCandidateContext(userId);
-    const { object } = await getLLMProvider().generateObject({
+    const result = await getLLMProvider().generateObject({
       schema: questionSetSchema,
       ...buildQuestionsPrompt({ ctx, session, questionCount: count }),
     });
+    await recordLlmUsage(userId, "questions", result, { sessionId });
+    const { object } = result;
     const questions: NewQuestionInput[] = object.questions.slice(0, count).map((q) => ({
       text: q.question,
       expectedOutline: q.expected_answer_outline,

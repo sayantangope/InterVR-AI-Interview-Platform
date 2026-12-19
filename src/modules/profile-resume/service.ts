@@ -8,6 +8,7 @@ import { connectDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { AppError, badRequest, notFound, payloadTooLarge, unsupportedType } from "@/lib/errors";
 import { getStorage, isResumeKeyOwnedBy, newResumeKey } from "@/lib/storage";
+import { recordLlmUsage } from "../billing/service";
 import { fieldsFromClerkUser, fieldsFromWebhookUser } from "./clerk-profile";
 import { makeGetOrCreateProfile } from "./get-or-create";
 import {
@@ -133,12 +134,14 @@ export async function parseResume(userId: string, resumeId: string): Promise<voi
     await setResumeStatus(userId, resumeId, "processing");
     // The provider validates the reply against the schema. Never log the
     // result: it contains the candidate's resume.
-    const { object: parsed } = await getLLMProvider().generateObject({
+    const result = await getLLMProvider().generateObject({
       schema: parsedResumeSchema,
       ...buildResumePrompt(),
       files: [{ data: pdf, mediaType: "application/pdf" }],
       timeoutMs: 45_000, // reading a whole PDF takes longer than the 20 s default
     });
+    await recordLlmUsage(userId, "resume_parse", result);
+    const parsed = result.object;
     await setResumeParsed(userId, resumeId, parsed);
   } catch (error) {
     await setResumeStatus(userId, resumeId, "failed").catch(() => {});

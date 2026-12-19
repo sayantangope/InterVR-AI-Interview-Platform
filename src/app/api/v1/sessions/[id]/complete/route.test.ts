@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { Types } from "mongoose";
-import { IntegrityEvent, InterviewSession, Report } from "@/models";
+import { IntegrityEvent, InterviewSession, Report, UsageLedger } from "@/models";
 import { addAttempt, setGrading } from "@/modules/interview-session/repo";
 import { insertEvents } from "@/modules/integrity/repo";
 import { gradingJson, idParams, jsonRequest, LONG_ANSWER, seedSession } from "@/test/fixtures";
@@ -117,6 +117,8 @@ test("the job creates the report: duration set, score clamped, recommendation st
     { t: 1, p: 1, g: 1, f: true },
   );
   assert.equal(await statusOf(s._id), "completed");
+  const row = await UsageLedger.findOne({ operation: "report" }).lean();
+  assert.deepEqual([row!.kind, row!.userId, String(row!.sessionId)], ["llm", "user_a", String(s._id)]);
 });
 
 test("a repeat request while the job is pending returns 202 and queues nothing more", async () => {

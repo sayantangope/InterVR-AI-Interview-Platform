@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { NextRequest } from "next/server";
+import { UsageLedger } from "@/models";
 import { idParams, seedSession } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
@@ -12,7 +13,7 @@ mock.module("@/lib/interview/transcription", {
   exports: {
     transcribeAudio: async () => {
       if (failWith) throw failWith;
-      return transcript;
+      return { text: transcript, audioSeconds: 12.5 };
     },
   },
 } as unknown as Parameters<typeof mock.module>[1]);
@@ -52,6 +53,22 @@ test("returns the transcript with timing", async () => {
   assert.equal(data.transcript, "I would use a reducer.");
   assert.equal(data.provider, "assemblyai");
   assert.match(res.headers.get("server-timing") ?? "", /^transcription;dur=\d+$/);
+});
+
+test("a transcription is recorded in the ledger by audio seconds; a failed one is not", async () => {
+  const s = await seedSession("user_a");
+  await send(String(s._id), clip());
+  const row = await UsageLedger.findOne({ kind: "stt" }).lean();
+  assert.deepEqual(
+    [row!.userId, row!.provider, row!.unit, row!.units, String(row!.sessionId)],
+    ["user_a", "assemblyai", "audio_seconds", 12.5, String(s._id)],
+  );
+  assert.ok(row!.costUsd > 0);
+
+  await UsageLedger.deleteMany({});
+  failWith = new Error("boom");
+  await send(String(s._id), clip());
+  assert.equal(await UsageLedger.countDocuments({}), 0);
 });
 
 test("a missing provider key is a clear 503 and a provider failure a retryable 502 without details", async () => {

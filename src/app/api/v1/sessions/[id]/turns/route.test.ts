@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
-import { InterviewSession, Profile, Resume } from "@/models";
+import { InterviewSession, Profile, Resume, UsageLedger } from "@/models";
 import { gradingJson, idParams, jsonRequest, LONG_ANSWER, seedSession } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockLlm, mockRouteEnv } from "@/test/route-mocks";
@@ -63,6 +63,26 @@ test("saves the attempt with a clamped, server-stored grading and starts the int
   assert.equal(attempt.grading!.overall, 8);
   assert.equal(attempt.grading!.promptVersion, "grade-v3");
   assert.equal(doc!.questions[1].attempts.length, 0);
+});
+
+test("a graded answer is recorded in the ledger without any answer text; a failed grading is not", async () => {
+  const s = await seedSession("user_a");
+  llm.respondWith(gradingJson());
+  await grade(String(s._id), { questionIndex: 0, answer: LONG_ANSWER });
+  const rows = await UsageLedger.find({}).lean();
+  assert.equal(rows.length, 1);
+  const row = rows[0];
+  assert.deepEqual(
+    [row.userId, row.kind, row.operation, row.provider, row.unit, String(row.sessionId)],
+    ["user_a", "llm", "grade", "gemini", "tokens", String(s._id)],
+  );
+  assert.ok(row.model && row.units > 0 && typeof row.latencyMs === "number");
+  assert.ok(!JSON.stringify(row).includes("reducer"), "no candidate text in the ledger");
+
+  await UsageLedger.deleteMany({});
+  llm.fail();
+  await grade(String(s._id), { questionIndex: 1, answer: LONG_ANSWER });
+  assert.equal(await UsageLedger.countDocuments({}), 0);
 });
 
 test("a very short answer is capped at 3", async () => {

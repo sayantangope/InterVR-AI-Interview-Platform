@@ -35,6 +35,8 @@ export interface LLMRequest<T> {
 
 export interface LLMResult<T> {
   object: T;
+  /** The provider that actually answered (differs from the primary after a fallback). */
+  provider: string;
   model: string;
   latencyMs: number;
   usage: { inputTokens?: number; outputTokens?: number };
@@ -118,6 +120,7 @@ export class GeminiProvider implements LLMProvider {
       );
       return {
         object: result.object as T,
+        provider: this.name,
         model: this.model,
         latencyMs: Math.round(performance.now() - started),
         usage: {

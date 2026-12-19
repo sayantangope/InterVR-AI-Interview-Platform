@@ -6,6 +6,7 @@ import { connectDb } from "@/lib/db";
 import { badRequest, conflict, describeError, notFound } from "@/lib/errors";
 import { InvalidIdError, toObjectId } from "@/lib/ids";
 import { log } from "@/lib/logger";
+import { recordLlmUsage } from "../billing/service";
 import { summarizeIntegrity } from "../integrity/service";
 import {
   changeStatus,
@@ -89,10 +90,12 @@ export async function generateReport(
   const completedAt = session.completedAt ?? new Date();
   try {
     const candidate = await getCandidateContext(userId);
-    const { object: reportData } = await getLLMProvider().generateObject({
+    const reportResult = await getLLMProvider().generateObject({
       schema: reportSchema,
       ...buildReportPrompt({ ctx: candidate, session, questions: breakdown }),
     });
+    await recordLlmUsage(userId, "report", reportResult, { sessionId });
+    const reportData = reportResult.object;
 
     const startedAt = session.startedAt ?? (session as { createdAt?: Date }).createdAt ?? completedAt;
     const durationMinutes = Math.max(

@@ -43,6 +43,11 @@ export async function ensureIndexes(): Promise<void> {
   );
 
   await UsageLedger.collection.createIndex({ userId: 1, createdAt: -1 }, { name: "userId_createdAt" });
+  // Monthly interview quota: count one user's `interview` rows since the start of the month.
+  await UsageLedger.collection.createIndex(
+    { userId: 1, kind: 1, createdAt: -1 },
+    { name: "userId_kind_createdAt" },
+  );
 }
 
 async function main() {

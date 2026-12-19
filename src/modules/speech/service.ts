@@ -4,6 +4,7 @@ import { AppError, unavailable } from "@/lib/errors";
 import { transcribeAudio } from "@/lib/interview/transcription";
 import { INTERVIEWERS, normalizeInterviewer } from "@/lib/interviewer/profiles";
 import { log } from "@/lib/logger";
+import { recordSttUsage, recordTtsUsage } from "../billing/service";
 import type { TtsInput } from "./schemas";
 
 /** Whether the dedicated interviewer voice is configured (the UI falls back to the browser voice if not). */
@@ -11,8 +12,18 @@ export function ttsStatus() {
   return { provider: "unrealspeech" as const, configured: Boolean(getEnv().UNREAL_SPEECH_API_KEY) };
 }
 
+interface UsageContext {
+  userId: string;
+  /** Set for interview audio; absent for the interviewer preview. */
+  sessionId?: string;
+}
+
 /** Streams the interviewer's voice (mp3) as the provider produces it. */
-export async function streamTts(input: TtsInput, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+export async function streamTts(
+  input: TtsInput,
+  signal: AbortSignal,
+  usage: UsageContext,
+): Promise<ReadableStream<Uint8Array>> {
   const apiKey = getEnv().UNREAL_SPEECH_API_KEY;
   if (!apiKey) {
     throw unavailable("Dedicated voice is unavailable: UNREAL_SPEECH_API_KEY is not configured.", "tts_unconfigured");
@@ -40,20 +51,24 @@ export async function streamTts(input: TtsInput, signal: AbortSignal): Promise<R
     log().warn({ providerStatus: response.status }, "unreal speech request failed");
     throw new AppError(502, "tts_failed", `Dedicated voice request failed (${response.status}).`, true);
   }
+  // The provider bills by characters sent, once it has accepted the request.
+  await recordTtsUsage(usage.userId, "unrealspeech", input.text.length, { sessionId: usage.sessionId });
   return response.body;
 }
 
 /** Transcribes a recorded answer. The recording is never logged. */
-export async function transcribe(audio: File, signal: AbortSignal) {
+export async function transcribe(audio: File, signal: AbortSignal, usage: Required<UsageContext>) {
   const apiKey = getEnv().ASSEMBLYAI_API_KEY;
   if (!apiKey) {
     throw unavailable("API transcription is unavailable: ASSEMBLYAI_API_KEY is not configured.", "stt_unconfigured");
   }
   const started = performance.now();
   try {
-    const transcript = await transcribeAudio(audio, apiKey, signal);
+    const { text: transcript, audioSeconds } = await transcribeAudio(audio, apiKey, signal);
     const durationMs = Math.round(performance.now() - started);
     log().info({ provider: "assemblyai", durationMs }, "transcription completed");
+    if (!audioSeconds) log().warn({ provider: "assemblyai" }, "transcription reported no audio duration");
+    await recordSttUsage(usage.userId, "assemblyai", audioSeconds, { sessionId: usage.sessionId, latencyMs: durationMs });
     return { transcript, provider: "assemblyai" as const, durationMs };
   } catch {
     if (signal.aborted) {

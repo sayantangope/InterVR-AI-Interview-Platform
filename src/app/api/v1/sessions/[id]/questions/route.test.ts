@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
-import { InterviewSession } from "@/models";
+import { InterviewSession, UsageLedger } from "@/models";
 import { idParams, jsonRequest, seedSession } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockLlm, mockRouteEnv } from "@/test/route-mocks";
@@ -46,6 +46,8 @@ test("a pending session gets its questions stored and becomes ready", async () =
   assert.equal(doc!.questions.length, 5);
   assert.equal(doc!.questions[0].text, "Generated 1?");
   assert.equal(doc!.questions[0].expectedOutline, "outline");
+  const row = await UsageLedger.findOne({}).lean();
+  assert.deepEqual([row!.kind, row!.operation, row!.userId, String(row!.sessionId)], ["llm", "questions", "user_a", String(s._id)]);
 });
 
 test("re-running on a ready or graded session is refused and changes nothing (P16)", async () => {
