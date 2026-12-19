@@ -1,5 +1,6 @@
 import "server-only";
 import mongoose from "mongoose";
+import { getEnv } from "@/lib/env";
 
 mongoose.set("strictQuery", true);
 // Treat any `$`-operator inside a filter value as a literal (NoSQL injection guard).
@@ -18,10 +19,9 @@ const cache: Cache = (globalCache.__mongooseCache ??= { conn: null, promise: nul
 
 export async function connectDb(): Promise<typeof mongoose> {
   if (cache.conn) return cache.conn;
-  const uri = process.env.MONGODB_URI;
-  if (!uri) throw new Error("MONGODB_URI is not set");
+  const { MONGODB_URI: uri, MONGODB_DB: dbName } = getEnv();
   cache.promise ??= mongoose.connect(uri, {
-    dbName: process.env.MONGODB_DB || undefined,
+    dbName,
     maxPoolSize: 10,
     serverSelectionTimeoutMS: 10_000,
   });

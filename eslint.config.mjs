@@ -27,6 +27,20 @@ const eslintConfig = defineConfig([
       "react-hooks/preserve-manual-memoization": "warn",
     },
   },
+  // All configuration goes through the validated env (src/lib/env.ts).
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/env.ts", "src/**/*.test.{ts,tsx}", "src/test/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[object.name='process'][property.name='env']",
+          message: "Read configuration with getEnv() from @/lib/env instead of process.env.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

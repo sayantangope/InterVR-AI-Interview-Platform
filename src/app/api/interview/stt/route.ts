@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getEnv } from "@/lib/env";
 import { requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { transcribeAudio } from "@/lib/interview/transcription";
 
@@ -13,7 +14,8 @@ export async function POST(request: NextRequest) {
   const started = performance.now();
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]);
   try {
-    if (!process.env.ASSEMBLYAI_API_KEY) {
+    const apiKey = getEnv().ASSEMBLYAI_API_KEY;
+    if (!apiKey) {
       return NextResponse.json({ error: "API transcription is unavailable: ASSEMBLYAI_API_KEY is not configured." }, { status: 503 });
     }
     const formData = await request.formData();
@@ -21,7 +23,7 @@ export async function POST(request: NextRequest) {
     if (!(audio instanceof File) || !audio.size) {
       return NextResponse.json({ error: "Missing or empty audio recording." }, { status: 400 });
     }
-    const transcript = await transcribeAudio(audio, process.env.ASSEMBLYAI_API_KEY, signal);
+    const transcript = await transcribeAudio(audio, apiKey, signal);
     const durationMs = Math.round(performance.now() - started);
     console.info("[STT] AssemblyAI universal-2 completed in", durationMs, "ms");
     return NextResponse.json({ transcript, provider: "assemblyai", durationMs }, {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getEnv } from "@/lib/env";
 import { AuthError, requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { INTERVIEWERS, isInterviewerId, normalizeInterviewer } from "@/lib/interviewer/profiles";
 
@@ -8,7 +9,7 @@ export async function GET() {
   } catch (error) {
     return toErrorResponse(error);
   }
-  return NextResponse.json({ provider: "unrealspeech", configured: Boolean(process.env.UNREAL_SPEECH_API_KEY) }, {
+  return NextResponse.json({ provider: "unrealspeech", configured: Boolean(getEnv().UNREAL_SPEECH_API_KEY) }, {
     headers: { "Cache-Control": "no-store" },
   });
 }
@@ -23,7 +24,8 @@ export async function POST(request: NextRequest) {
     if (interviewer !== undefined && !isInterviewerId(interviewer)) {
       return NextResponse.json({ error: "Choose a male or female interviewer." }, { status: 400 });
     }
-    if (!process.env.UNREAL_SPEECH_API_KEY) {
+    const apiKey = getEnv().UNREAL_SPEECH_API_KEY;
+    if (!apiKey) {
       return NextResponse.json({ error: "Dedicated voice is unavailable: UNREAL_SPEECH_API_KEY is not configured." }, { status: 503 });
     }
 
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.UNREAL_SPEECH_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
         // v8 uses Kokoro voice IDs; the old v7 "Dan" voice returns HTTP 400.

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectDb } from "@/lib/db";
+import { getEnv } from "@/lib/env";
 import { jsonError, requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { getStorage, isResumeKeyOwnedBy } from "@/lib/storage";
 import { getResume } from "@/modules/profile-resume/repo";
@@ -13,7 +14,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 export async function PUT(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
     const { userId } = await requireUser();
-    if ((process.env.STORAGE_DRIVER || "local") !== "local") return jsonError(404, "Not found.", "not_found");
+    if (getEnv().STORAGE_DRIVER !== "local") return jsonError(404, "Not found.", "not_found");
 
     const { id } = await ctx.params;
     await connectDb();
