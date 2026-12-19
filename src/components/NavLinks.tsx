@@ -30,13 +30,15 @@ export function NavLinks({ isSignedIn }: NavLinksProps) {
               Dashboard
             </Link>
           )}
-          {/* The avatar goes straight to the profile page (no Clerk menu). */}
-          <Link href="/profile" aria-label="Open your profile" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-            <Avatar className="h-8 w-8">
-              <AvatarImage src={user?.imageUrl} alt="" />
-              <AvatarFallback>{initials}</AvatarFallback>
-            </Avatar>
-          </Link>
+          {/* Avatar goes straight to the profile page; on /profile itself it is hidden and the Dashboard link shows instead. */}
+          {pathname !== "/profile" && (
+            <Link href="/profile" aria-label="Open your profile" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <Avatar className="h-8 w-8">
+                <AvatarImage src={user?.imageUrl} alt="" />
+                <AvatarFallback>{initials}</AvatarFallback>
+              </Avatar>
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => signOut({ redirectUrl: "/" })}
