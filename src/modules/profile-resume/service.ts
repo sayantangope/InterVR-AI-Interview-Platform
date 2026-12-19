@@ -153,6 +153,7 @@ export async function parseResume(userId: string, resumeId: string): Promise<voi
     // The provider validates the reply against the schema. Never log the
     // result: it contains the candidate's resume.
     const result = await getLLMProvider().generateObject({
+      task: "resume_parse",
       schema: parsedResumeSchema,
       ...buildResumePrompt(),
       files: [{ data: pdf, mediaType: "application/pdf" }],

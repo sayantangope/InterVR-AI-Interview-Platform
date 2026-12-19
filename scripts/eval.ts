@@ -26,7 +26,7 @@ async function main() {
       answer: c.answer,
     });
     try {
-      const { object } = await llm.generateObject({ schema: gradingSchema, ...built });
+      const { object } = await llm.generateObject({ task: "grade", schema: gradingSchema, ...built });
       // Same rules the grade route applies, so the eval measures what users get.
       const actual = applyGradingRules(object, c.answer).overall_score;
       results.push({ id: c.id, expected: c.expectedOverall, actual });

@@ -31,7 +31,7 @@ const named = (name: string, extra: object = {}) => Object.assign(new Error("x")
 
 test("a text-only request sends system and prompt, and reports model, latency and usage", async () => {
   const { GeminiProvider } = await import("./providers");
-  const result = await new GeminiProvider().generateObject({ schema, system: "SYS", prompt: "P" });
+  const result = await new GeminiProvider().generateObject({ task: "grade", schema, system: "SYS", prompt: "P" });
   assert.deepEqual(result.object, { ok: true });
   assert.equal(result.model.length > 0, true);
   assert.equal(typeof result.latencyMs, "number");
@@ -44,7 +44,7 @@ test("a text-only request sends system and prompt, and reports model, latency an
 test("files become file parts after the text part", async () => {
   const { GeminiProvider } = await import("./providers");
   await new GeminiProvider().generateObject({
-    schema,
+    task: "grade", schema,
     prompt: "extract",
     files: [{ data: Buffer.from("%PDF-"), mediaType: "application/pdf" }],
   });
@@ -55,7 +55,7 @@ test("files become file parts after the text part", async () => {
 
 test("every call gets a deadline, even without timeoutMs", async () => {
   const { GeminiProvider } = await import("./providers");
-  await new GeminiProvider().generateObject({ schema, prompt: "p" });
+  await new GeminiProvider().generateObject({ task: "grade", schema, prompt: "p" });
   assert.ok(calls.at(-1)!.abortSignal instanceof AbortSignal);
   assert.equal(calls.at(-1)!.abortSignal!.aborted, false);
 });
@@ -65,7 +65,7 @@ test("hitting the deadline throws AiTimeoutError and is not retried", async () =
   const { AiTimeoutError } = await import("@/lib/model-output");
   behaviour = () => hang(calls.at(-1)!.abortSignal!);
   const before = calls.length;
-  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p", timeoutMs: 15 }), AiTimeoutError);
+  await assert.rejects(new GeminiProvider(fast).generateObject({ task: "grade", schema, prompt: "p", timeoutMs: 15 }), AiTimeoutError);
   assert.equal(calls.length - before, 1);
 });
 
@@ -74,7 +74,7 @@ test("a caller-side cancel is not reported as a timeout", async () => {
   const { AiTimeoutError } = await import("@/lib/model-output");
   const ctrl = new AbortController();
   behaviour = () => hang(calls.at(-1)!.abortSignal!);
-  const run = new GeminiProvider(fast).generateObject({ schema, prompt: "p", signal: ctrl.signal });
+  const run = new GeminiProvider(fast).generateObject({ task: "grade", schema, prompt: "p", signal: ctrl.signal });
   setTimeout(() => ctrl.abort(), 10);
   await assert.rejects(run, (e: Error) => !(e instanceof AiTimeoutError));
 });
@@ -87,7 +87,7 @@ test("unusable model output becomes a ModelOutputError without the provider's te
       throw named(name, { text: "candidate resume text" });
     };
     await assert.rejects(
-      new GeminiProvider().generateObject({ schema, prompt: "p" }),
+      new GeminiProvider().generateObject({ task: "grade", schema, prompt: "p" }),
       (e: Error) => e instanceof ModelOutputError && !e.message.includes("candidate"),
     );
   }
@@ -99,7 +99,7 @@ test("provider errors such as a 429 pass through untouched so routes can map the
   behaviour = () => {
     throw rateLimited;
   };
-  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p" }), (e) => e === rateLimited);
+  await assert.rejects(new GeminiProvider(fast).generateObject({ task: "grade", schema, prompt: "p" }), (e) => e === rateLimited);
 });
 
 test("a 5xx is retried with the SDK's own retries switched off, then succeeds", async () => {
@@ -110,7 +110,7 @@ test("a 5xx is retried with the SDK's own retries switched off, then succeeds", 
     return { object: { ok: true }, usage: {} };
   };
   const before = calls.length;
-  const result = await new GeminiProvider(fast).generateObject({ schema, prompt: "p" });
+  const result = await new GeminiProvider(fast).generateObject({ task: "grade", schema, prompt: "p" });
   assert.deepEqual(result.object, { ok: true });
   assert.equal(calls.length - before, 3);
   assert.ok(calls.slice(before).every((c) => c.maxRetries === 0));
@@ -122,12 +122,12 @@ test("maxRetries: 0 fails fast on a 5xx (grading); a 4xx is never retried", asyn
   behaviour = () => {
     throw named("AI_APICallError", { statusCode: 503 });
   };
-  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p", maxRetries: 0 }));
+  await assert.rejects(new GeminiProvider(fast).generateObject({ task: "grade", schema, prompt: "p", maxRetries: 0 }));
   assert.equal(calls.length - before, 1);
   behaviour = () => {
     throw named("AI_APICallError", { statusCode: 400 });
   };
-  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p" }));
+  await assert.rejects(new GeminiProvider(fast).generateObject({ task: "grade", schema, prompt: "p" }));
   assert.equal(calls.length - before, 2);
 });
 
@@ -157,7 +157,7 @@ const ok = (model: string) => () => ({ object: { ok: true }, model, latencyMs: 1
 const down = () => {
   throw named("AI_APICallError", { statusCode: 503 });
 };
-const req = { schema, prompt: "p" };
+const req = { task: "grade" as const, schema, prompt: "p" };
 
 test("a transient failure falls back to the next provider and reports which model answered", async () => {
   const { ResilientProvider } = await import("./providers");

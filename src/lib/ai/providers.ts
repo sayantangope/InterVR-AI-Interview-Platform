@@ -5,6 +5,7 @@ import type { ZodType } from "zod";
 import { getEnv } from "@/lib/env";
 import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
 import { CircuitBreaker } from "./breaker";
+import { MockProvider } from "./mock";
 import { isTransientProviderError, withRetry, type RetryOptions } from "./retry";
 
 /** PRD 6: LLM calls time out after 20 s (per attempt). */
@@ -15,7 +16,11 @@ export interface LLMFile {
   mediaType: string;
 }
 
+/** What a call is for. Real providers ignore it; the mock uses it to pick a canned reply. */
+export type LLMTask = "questions" | "grade" | "code_analysis" | "report" | "resume_parse";
+
 export interface LLMRequest<T> {
+  task: LLMTask;
   schema: ZodType<T>;
   /** Trusted instructions. Untrusted candidate data goes in `prompt`, delimited. */
   system?: string;
@@ -212,6 +217,8 @@ let cached: LLMProvider | undefined;
 export function getLLMProvider(): LLMProvider {
   if (cached) return cached;
   const env = getEnv();
+  // End-to-end tests only (refused in production by the env schema): no network, no keys.
+  if (env.AI_MOCKS) return (cached = new MockProvider());
   const names = [env.LLM_PROVIDER, ...env.LLM_FALLBACK_PROVIDERS].filter((n, i, all) => n && all.indexOf(n) === i);
   return (cached = new ResilientProvider(names.map(createProvider)));
 }

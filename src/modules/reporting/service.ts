@@ -133,6 +133,7 @@ export async function writeReportDraft(userId: string, sessionId: string): Promi
   const breakdown = buildBreakdown(session.questions);
   const candidate = await getCandidateContext(userId);
   const result = await getLLMProvider().generateObject({
+    task: "report",
     schema: reportSchema,
     ...buildReportPrompt({ ctx: candidate, session, questions: breakdown }),
   });

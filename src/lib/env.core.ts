@@ -72,6 +72,9 @@ export const envSchema = z
     // Error tracking (Sentry). Errors are only sent when a DSN is set; a DSN is not a secret.
     SENTRY_DSN: optional(),
     SENTRY_ENVIRONMENT: optional(),
+    // End-to-end tests only: answer every AI call with canned replies (never allowed in production).
+    AI_MOCKS: flag(false),
+    NODE_ENV: optional(),
     // Logging
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
   })
@@ -89,6 +92,9 @@ export const envSchema = z
     }
     if (env.JOBS_MODE === "sqs" && !env.JOBS_QUEUE_URL) {
       ctx.addIssue({ code: "custom", path: ["JOBS_QUEUE_URL"], message: "required when JOBS_MODE=sqs" });
+    }
+    if (env.AI_MOCKS && env.NODE_ENV === "production") {
+      ctx.addIssue({ code: "custom", path: ["AI_MOCKS"], message: "must not be enabled in production" });
     }
     if (env.RATE_LIMIT_ENABLED) {
       for (const name of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"] as const) {

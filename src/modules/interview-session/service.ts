@@ -121,6 +121,7 @@ export async function generateQuestions(userId: string, session: SessionRecord):
     const count = questionCountFor(session.duration);
     const ctx = await getCandidateContext(userId);
     const result = await getLLMProvider().generateObject({
+      task: "questions",
       schema: questionSetSchema,
       ...buildQuestionsPrompt({ ctx, session, questionCount: count }),
     });
