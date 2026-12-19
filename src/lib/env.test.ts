@@ -50,3 +50,25 @@ test("STORAGE_DRIVER=s3 requires S3_BUCKET", () => {
   assert.throws(() => parseEnv({ ...base, STORAGE_DRIVER: "s3" }), /S3_BUCKET/);
   assert.equal(parseEnv({ ...base, STORAGE_DRIVER: "s3", S3_BUCKET: "b" }).S3_BUCKET, "b");
 });
+
+test("RATE_LIMIT_ENABLED defaults to off and QUOTA_ENABLED to on", () => {
+  const env = parseEnv(base);
+  assert.equal(env.RATE_LIMIT_ENABLED, false);
+  assert.equal(env.QUOTA_ENABLED, true);
+  assert.equal(parseEnv({ ...base, RATE_LIMIT_ENABLED: "", QUOTA_ENABLED: " " }).QUOTA_ENABLED, true);
+});
+
+test("flags accept true/false/1/0 in any case and reject anything else", () => {
+  const upstash = { UPSTASH_REDIS_REST_URL: "https://x.upstash.io", UPSTASH_REDIS_REST_TOKEN: "t" };
+  assert.equal(parseEnv({ ...base, ...upstash, RATE_LIMIT_ENABLED: "TRUE" }).RATE_LIMIT_ENABLED, true);
+  assert.equal(parseEnv({ ...base, QUOTA_ENABLED: "0" }).QUOTA_ENABLED, false);
+  assert.throws(() => parseEnv({ ...base, QUOTA_ENABLED: "maybe" }), /QUOTA_ENABLED \(invalid\)/);
+});
+
+test("RATE_LIMIT_ENABLED=true requires both Upstash variables", () => {
+  assert.throws(() => parseEnv({ ...base, RATE_LIMIT_ENABLED: "true" }), /UPSTASH_REDIS_REST_URL.*UPSTASH_REDIS_REST_TOKEN/);
+  assert.throws(
+    () => parseEnv({ ...base, RATE_LIMIT_ENABLED: "true", UPSTASH_REDIS_REST_URL: "https://x.upstash.io" }),
+    /UPSTASH_REDIS_REST_TOKEN/,
+  );
+});

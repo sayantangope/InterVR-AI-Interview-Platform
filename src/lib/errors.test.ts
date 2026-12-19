@@ -63,3 +63,9 @@ test("ok() wraps data in the success envelope", async () => {
   assert.equal(res.status, 201);
   assert.deepEqual(await res.json(), { data: { id: "1" } });
 });
+
+test("a rate-limit error with a wait time sets Retry-After (whole seconds, at least 1)", () => {
+  assert.equal(toErrorResponse(rateLimited("Slow down.", 12.2)).headers.get("retry-after"), "13");
+  assert.equal(toErrorResponse(rateLimited("Slow down.", 0.1)).headers.get("retry-after"), "1");
+  assert.equal(toErrorResponse(rateLimited()).headers.get("retry-after"), null);
+});
