@@ -5,9 +5,10 @@ AI mock-interview platform. A 3D avatar interviewer asks questions tailored to y
 ## Features
 
 - Resume upload and AI parsing into skills, experience and projects
-- Interview setup: topic, difficulty, duration, tone and interviewer (Michael or Bella)
+- Interview setup: topic, difficulty, duration, tone and interviewer (Michael or Bella), plus an optional pasted job description that shapes the questions together with your resume
 - Live interview with a lip-synced 3D avatar, voice answers (speech-to-text), text fallback and a Monaco code editor
 - Per-answer grading, code analysis and a final report
+- Progress page (`/progress`): score trend per topic, weak areas (lowest-scoring topic and question type over your last 5 interviews) with a "Practise this next" button that pre-fills a new interview, and your history
 - Integrity monitoring: tab switches, window blur, paste events, gaze and head pose, shown as indicators and never an automatic fail
 
 ## Stack
@@ -47,8 +48,9 @@ All endpoints live under `/api/v1` (plus the public `GET /api/health` and the si
 | --- | --- |
 | `GET/PATCH /me/profile`, `PATCH /me/account` | Profile and account |
 | `GET /me/usage` | This month's interview quota (shown on the dashboard) |
+| `GET /me/progress` | Score trend per topic, weak areas with a ready-made practice setup, and history (50 sessions) |
 | `POST /resumes/upload-url`, `PUT /resumes/{id}/file` (local driver only), `POST /resumes/{id}/parse` | Resume upload and parsing |
-| `GET/POST /sessions`, `GET /sessions/{id}` | Create and read sessions |
+| `GET/POST /sessions`, `GET /sessions/{id}` | Create and read sessions; `POST` takes an optional `jdText` (job description, up to 10,000 characters) |
 | `POST /sessions/{id}/questions` | Generate questions (only while `pending` or `failed`) |
 | `POST /sessions/{id}/turns` | Submit an answer; send an `Idempotency-Key` header |
 | `POST /sessions/{id}/stt`, `/tts`, `/code-analysis`, `/integrity-events` | Interview helpers |
@@ -85,6 +87,13 @@ aws secretsmanager put-secret-value --region ap-south-1 --secret-id intervr/app 
 Then set `JOBS_MODE=sqs` and `JOBS_QUEUE_URL` (the `JobsQueueUrl` output) for the web app; its role needs `sqs:SendMessage` on `JobsQueueArn` (the local dev user gets it from the stack). Atlas must accept connections from the Lambdas: they run outside a VPC and have no fixed IP.
 
 **SES.** Verify the sender: deploy with `-c sesFromEmail=you@example.com`, then open the verification email AWS sends. New accounts are in the SES *sandbox*: mail can only go to verified addresses (`aws sesv2 create-email-identity --email-identity tester@example.com --region ap-south-1`). To email any candidate, request production access (SES console -> Account dashboard -> Request production access, or `aws sesv2 put-account-details --production-access-enabled --mail-type TRANSACTIONAL --website-url <url> --use-case-description "<text>" --region ap-south-1`) and describe how you handle bounces and complaints. When you own a domain, create a domain identity instead: add the three DKIM CNAME records (plus SPF and DMARC) and change the sender.
+
+## Progress and job descriptions
+
+- **Progress.** `src/modules/analytics` runs two MongoDB aggregation pipelines, both starting with a match on the signed-in user's id. Trends use the report score of your last 50 completed interviews, grouped by topic (an interview with several topics counts for each). Weak areas use the grading of your last 5 completed interviews: each question counts once with its latest graded attempt, answers are grouped by topic and question category, and a group needs at least 2 answers. "Practise this next" links to `/dashboard?topics=...&difficulty=...`; the difficulty is the interview's own level, or one level easier when the average is under 5/10.
+- **Job description.** Stored as `jdText` on the session and used only when questions are generated, wrapped in `<job_description>` and treated as untrusted data like the resume (prompt `questions-v2`). The text is never sent back to the browser or logged. Topics are still required.
+
+After pulling this change run `pnpm db:indexes` once to create the `userId_status_completedAt` index on sessions.
 
 ## Rate limits, usage and quotas
 

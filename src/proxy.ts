@@ -8,6 +8,7 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 // with JSON 401/403/404 instead.
 const isProtectedPage = createRouteMatcher([
   "/dashboard(.*)",
+  "/progress(.*)",
   "/interview(.*)",
   "/report(.*)",
   "/profile(.*)",
