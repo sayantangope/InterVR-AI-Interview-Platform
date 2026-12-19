@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
+import { Types } from "mongoose";
+import { InterviewSession } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import {
   addAttempt,
+  claimForReport,
   createSession,
   getSession,
   setCodeAnalysis,
@@ -115,4 +118,46 @@ test("out-of-range scores fail validation", async () => {
   const id = await readySession();
   await addAttempt(id, U1, 0, attempt(1, "a"));
   await assert.rejects(() => setGrading(id, U1, 0, 1, { ...grading, overall: 11 }));
+});
+
+const statusOf = async (id: string) => (await InterviewSession.findById(id).lean())!.status;
+const backdate = (id: string, minutes: number) =>
+  InterviewSession.collection.updateOne(
+    { _id: new Types.ObjectId(id) },
+    { $set: { updatedAt: new Date(Date.now() - minutes * 60_000) } },
+  );
+
+test("claimForReport stores completedAt together with 'grading' (P6)", async () => {
+  const id = await readySession();
+  const at = new Date("2026-01-02T03:04:05Z");
+  assert.equal(await claimForReport(U1, id, at), true);
+  const doc = (await InterviewSession.findById(id).lean())!;
+  assert.equal(doc.status, "grading");
+  assert.equal(doc.completedAt!.getTime(), at.getTime());
+});
+
+test("claimForReport: a fresh 'grading' session is refused, a stale one is reclaimed", async () => {
+  const id = await readySession();
+  assert.equal(await claimForReport(U1, id, new Date()), true);
+  assert.equal(await claimForReport(U1, id, new Date()), false, "second claim while grading");
+  await backdate(id, 10);
+  assert.equal(await claimForReport(U1, id, new Date()), true, "stale grading is taken over");
+  assert.equal(await statusOf(id), "grading");
+});
+
+test("claimForReport: report_failed may retry; completed, pending and other owners may not", async () => {
+  const id = await readySession();
+  await InterviewSession.updateOne({ _id: id }, { $set: { status: "report_failed" } });
+  assert.equal(await claimForReport(U1, id, new Date()), true);
+
+  await InterviewSession.updateOne({ _id: id }, { $set: { status: "completed" } });
+  assert.equal(await claimForReport(U1, id, new Date()), false);
+  assert.equal(await statusOf(id), "completed");
+
+  const pending = String((await createSession(U1, input))._id);
+  assert.equal(await claimForReport(U1, pending, new Date()), false);
+
+  const mine = await readySession(U1);
+  assert.equal(await claimForReport(U2, mine, new Date()), false);
+  assert.equal(await statusOf(mine), "ready");
 });

@@ -105,6 +105,38 @@ export async function transitionStatus(
   return res.modifiedCount === 1;
 }
 
+/** How long a session may sit in 'grading' before another request may take it over. */
+export const STALE_GRADING_MS = 3 * 60_000;
+
+/**
+ * Atomically claim a session for report generation: sets 'grading' and
+ * `completedAt` in one write, so the duration is always computed from a stored
+ * end time (P6). Allowed from ready, live or report_failed, and from a
+ * 'grading' session that has not been touched for `staleMs` (a request that
+ * crashed or timed out). A fresh 'grading' session is refused, which is what
+ * stops two requests generating two reports.
+ */
+export async function claimForReport(
+  userId: string,
+  sessionId: string,
+  completedAt: Date,
+  staleMs = STALE_GRADING_MS,
+): Promise<boolean> {
+  const staleBefore = new Date(Date.now() - staleMs);
+  const res = await InterviewSession.updateOne(
+    {
+      _id: toObjectId(sessionId),
+      userId: assertUserId(userId),
+      $or: [
+        { status: trusted({ $in: ["ready", "live", "report_failed"] }) },
+        { status: "grading", updatedAt: trusted({ $lt: staleBefore }) },
+      ],
+    },
+    { $set: { status: "grading", completedAt } },
+  );
+  return res.modifiedCount === 1;
+}
+
 /** Store generated questions; only valid while the session is 'generating'. */
 export async function setQuestions(
   userId: string,

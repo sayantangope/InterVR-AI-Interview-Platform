@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { preloadInterviewer } from "@/lib/interviewer/preload";
 import InterviewerChoice from "@/components/interviewer/InterviewerChoice";
 import { DEFAULT_INTERVIEWER, normalizeInterviewer, type InterviewerId } from "@/lib/interviewer/profiles";
+import { canResume, normalizeStatus, STATUS_BADGE, STATUS_TONE_CLASS } from "@/lib/interview/status";
 import {
   History,
   Mic,
@@ -201,14 +202,14 @@ export default function DashboardPage() {
             persona: sess.tone,
             score: report ? `${report.overall_score}%` : "Pending",
             rawScore: report?.overall_score || 0,
-            status: sess.status,
+            status: normalizeStatus(sess.status),
           };
         });
         setRecentInterviews(mappedInterviews);
 
         // Calculate Stats
         const completedMocks =
-          sessData?.filter((s) => s.status === "completed").length || 0;
+          sessData?.filter((s) => normalizeStatus(s.status) === "completed").length || 0;
         const reports =
           sessData?.flatMap((s) => s.reports || []).filter((r) => r) || [];
 
@@ -943,9 +944,9 @@ export default function DashboardPage() {
                           ) : (
                             <Badge
                               variant="outline"
-                              className="text-amber-500 bg-amber-500/10 border-amber-500/20 font-semibold"
+                              className={`${STATUS_TONE_CLASS[STATUS_BADGE[normalizeStatus(interview.status)].tone]} font-semibold`}
                             >
-                              Incomplete
+                              {STATUS_BADGE[normalizeStatus(interview.status)].label}
                             </Badge>
                           )}
                         </td>
@@ -962,7 +963,7 @@ export default function DashboardPage() {
                             >
                               View Report
                             </Button>
-                          ) : (
+                          ) : canResume(normalizeStatus(interview.status)) ? (
                             <Button
                               variant="outline"
                               size="sm"
@@ -973,6 +974,8 @@ export default function DashboardPage() {
                             >
                               Resume/Retry
                             </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
                           )}
                         </td>
                       </tr>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { InterviewSession, Report } from "@/models";
-import { createSession } from "@/modules/interview-session/repo";
+import { addAttempt, createSession, setGrading, setQuestions, transitionStatus } from "@/modules/interview-session/repo";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 
@@ -72,4 +72,25 @@ test("GET /api/sessions/[id]: 401, 404, 403 and the owner's view", async () => {
   const ok = await GET(req, ctx(String(mine._id)));
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).session.id, String(mine._id));
+});
+
+test("GET /api/sessions/[id] tells the room where to resume and links the finished report", async () => {
+  const { GET } = await import("./[id]/route");
+  const s = await mk("user_a");
+  const id = String(s._id);
+  await transitionStatus("user_a", id, ["pending"], "generating");
+  await setQuestions("user_a", id, [{ text: "Q1?", expectedOutline: "SECRET" }, { text: "Q2?" }, { text: "Q3?" }]);
+  await addAttempt(id, "user_a", 0, { attempt: 1, transcript: "PRIVATE-ANSWER", idempotencyKey: "k1" });
+  await setGrading(id, "user_a", 0, 1, { accuracy: 8, depth: 8, communication: 8, overall: 8, feedback: "PRIVATE-FEEDBACK" });
+  await transitionStatus("user_a", id, ["generating", "ready"], "live");
+
+  const req = new Request("http://localhost/x");
+  const resumed = await (await GET(req, ctx(id))).json();
+  assert.equal(resumed.session.status, "live");
+  assert.deepEqual(resumed.session.progress, { nextIndex: 1, answeredCount: 1, scoreSum: 80 });
+  assert.equal(resumed.session.reportId, null);
+  assert.ok(!JSON.stringify(resumed).includes("PRIVATE") && !JSON.stringify(resumed).includes("SECRET"));
+
+  const report = await Report.create({ sessionId: s._id, userId: "user_a", overallScore: 70, recommendation: "Hire", summary: "ok" });
+  assert.equal((await (await GET(req, ctx(id))).json()).session.reportId, String(report._id));
 });

@@ -75,7 +75,8 @@ export function mockLlm() {
     text: string | null;
     calls: number;
     last: { system?: string; prompt?: string; files?: number } | null;
-  } = { text: "{}", calls: 0, last: null };
+    onCall: (() => Promise<void> | void) | null;
+  } = { text: "{}", calls: 0, last: null, onCall: null };
 
   const unusable = () => {
     const error = new Error("No object generated");
@@ -91,6 +92,7 @@ export function mockLlm() {
       messages?: { content: unknown[] }[];
     }) => {
       state.calls++;
+      await state.onCall?.();
       state.last = {
         system: args.system,
         prompt: args.prompt ?? JSON.stringify(args.messages?.[0]?.content.filter((c) => (c as { type: string }).type === "text")),
@@ -117,6 +119,10 @@ export function mockLlm() {
       state.text = null;
     },
     calls: () => state.calls,
+    /** Run `fn` inside the next model calls (e.g. to read the database mid-request). Pass null to clear. */
+    onCall(fn: (() => Promise<void> | void) | null) {
+      state.onCall = fn;
+    },
     /** The system/prompt text the route last sent to the model. */
     lastRequest: () => state.last,
   };

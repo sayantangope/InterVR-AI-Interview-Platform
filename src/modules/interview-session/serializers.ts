@@ -1,6 +1,8 @@
 import type { InterviewSessionDoc } from "@/models";
+import { resumeProgress } from "./progress";
 
-type QuestionLike = Pick<InterviewSessionDoc["questions"][number], "position" | "text" | "category" | "difficulty">;
+type QuestionLike = Pick<InterviewSessionDoc["questions"][number], "position" | "text" | "category" | "difficulty"> &
+  Partial<Pick<InterviewSessionDoc["questions"][number], "attempts">>;
 
 type SessionLike = Pick<
   InterviewSessionDoc,
@@ -9,9 +11,11 @@ type SessionLike = Pick<
 
 /**
  * Session for the interview room. Rubrics (expectedOutline), grades and other
- * answers are never sent: the server owns them.
+ * answers are never sent: the server owns them. `progress` says where to
+ * continue and `reportId` is set once the report exists (resume).
  */
-export function toClientSession(session: SessionLike) {
+export function toClientSession(session: SessionLike, reportId: string | null = null) {
+  const { nextIndex, answeredCount, scoreSum } = resumeProgress(session.questions);
   return {
     id: String(session._id),
     topic: session.topic,
@@ -20,6 +24,8 @@ export function toClientSession(session: SessionLike) {
     tone: session.tone,
     interviewer: session.interviewer,
     status: session.status,
+    reportId,
+    progress: { nextIndex, answeredCount, scoreSum },
     questions: [...session.questions]
       .sort((a, b) => a.position - b.position)
       .map((q) => ({

@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import toast from "react-hot-toast";
+import { normalizeStatus } from "@/lib/interview/status";
 
 interface ProfileView {
   avatar_url?: string;
@@ -62,7 +63,7 @@ export default function AnalyticsGrid() {
 
         // Calculate Stats
         const completedMocks =
-          sessData?.filter((s) => s.status === "completed").length || 0;
+          sessData?.filter((s) => normalizeStatus(s.status) === "completed").length || 0;
         const reports =
           sessData?.flatMap((s) => s.reports || []).filter((r): r is ReportView => !!r) || [];
 

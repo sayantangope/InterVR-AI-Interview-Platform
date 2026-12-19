@@ -1,17 +1,8 @@
 import mongoose, { Schema, type InferSchemaType } from "mongoose";
 
-export const SESSION_STATUSES = [
-  "pending",
-  "generating",
-  "ready",
-  "live",
-  "grading",
-  "completed",
-  "failed",
-  "abandoned",
-  "report_failed",
-] as const;
-export type SessionStatus = (typeof SESSION_STATUSES)[number];
+import { SESSION_STATUSES } from "./session-status";
+
+export { SESSION_STATUSES, type SessionStatus } from "./session-status";
 
 const score = { type: Number, min: 0, max: 10 };
 
