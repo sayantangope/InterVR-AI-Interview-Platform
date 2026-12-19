@@ -1,0 +1,10 @@
+{
+  "app": "npx tsx bin/intervr.ts",
+  "watch": { "include": ["**"], "exclude": ["node_modules", "cdk.out", "*.d.ts"] },
+  "context": {
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:validateSnapshotRemovalPolicy": true,
+    "@aws-cdk/aws-s3:createDefaultLoggingPolicy": true,
+    "@aws-cdk/aws-iam:minimizePolicies": true
+  }
+}

@@ -37,6 +37,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Separate CDK app with its own toolchain.
+    "infra/**",
   ]),
 ]);
 
