@@ -19,7 +19,6 @@ import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-cli
 
 // Resume upload is optional on the profile page
 const profileSchema = z.object({
-  fullName: z.string().min(2, "Full name is required"),
   country: z.string().min(2, "Country is required"),
   state: z.string().min(2, "State/Region is required"),
   institutionName: z.string().min(2, "Institution name is required"),
@@ -70,7 +69,6 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
   } = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      fullName: initialData?.full_name || "",
       country: initialData?.country || "",
       state: initialData?.state || "",
       institutionName: initialData?.institution_name || "",
@@ -164,22 +162,6 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-muted-foreground mb-2">
-                Full Name
-              </label>
-              <input
-                {...register("fullName")}
-                className={`w-full bg-background border ${errors.fullName ? "border-red-500" : "border-border"} rounded-xl px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all`}
-                placeholder="John Doe"
-              />
-              {errors.fullName && (
-                <p className="text-red-500 text-sm mt-1">
-                  {errors.fullName.message}
-                </p>
-              )}
-            </div>
-
             <div>
               <label className="block text-sm font-medium text-muted-foreground mb-2">
                 Country

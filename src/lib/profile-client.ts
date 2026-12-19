@@ -1,7 +1,7 @@
 /** Browser helpers for the profile/resume API (same-origin, Clerk cookie auth). */
 
 export interface ProfileInput {
-  fullName: string;
+  fullName?: string; // onboarding only; later edited in the Account form
   country: string;
   state: string;
   institutionName: string;
