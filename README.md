@@ -48,6 +48,9 @@ All endpoints live under `/api/v1` (plus the public `GET /api/health` and the si
 | --- | --- |
 | `GET/PATCH /me/profile`, `PATCH /me/account` | Profile and account |
 | `GET /me/usage` | This month's interview quota (shown on the dashboard) |
+| `GET/POST /me/consents` | Where the caller stands on the camera/microphone and terms consents; record one (the server picks the version) |
+| `GET /me/export` | Download all of the caller's data as one JSON file |
+| `DELETE /me` | Delete the account: documents, files, then the Clerk user. Body `{ "confirm": "DELETE" }` |
 | `GET /me/progress` | Score trend per topic, weak areas with a ready-made practice setup, and history (50 sessions) |
 | `POST /resumes/upload-url`, `PUT /resumes/{id}/file` (local driver only), `POST /resumes/{id}/parse` | Resume upload and parsing |
 | `GET/POST /sessions`, `GET /sessions/{id}` | Create and read sessions; `POST` takes an optional `jdText` (job description, up to 10,000 characters) |
@@ -59,7 +62,7 @@ All endpoints live under `/api/v1` (plus the public `GET /api/health` and the si
 | `GET /reports/{id}` | Report and breakdown |
 | `GET/POST /speech/tts` | Voice check and session-less speech (interviewer preview) |
 
-Server logic is split into modules in `src/modules/<module>/`: `service.ts` (the only file other code imports), `repo.ts` (database access, private to the module) and `schemas.ts` (Zod request schemas). `eslint-plugin-boundaries` enforces this in `pnpm lint`: modules import each other only through `service.ts`, routes and pages use `service.ts` and `schemas.ts`, client code never imports modules, and only `repo.ts` uses the Mongoose models. Configuration is read only through `getEnv()` in `src/lib/env.ts`, which validates the environment with Zod (`process.env` is banned elsewhere in `src/`).
+Server logic is split into modules in `src/modules/<module>/`: `service.ts` (the only file other code imports), `repo.ts` (database access, private to the module) and `schemas.ts` (Zod request schemas). `eslint-plugin-boundaries` enforces this in `pnpm lint`: modules import each other only through `service.ts`, routes and pages use `service.ts` and `schemas.ts`, client code never imports modules, and only `repo.ts` uses the Mongoose models. Configuration is read only through `getEnv()` in `src/lib/env.ts`, which validates the environment with Zod (`process.env` is banned elsewhere in `src/`, except `src/lib/public-env.ts` and the two `instrumentation` files, which read the build-time variables Next.js has to see literally).
 
 ## Background jobs
 
@@ -136,6 +139,33 @@ aws configure --profile intervr-app          # paste the key, region ap-south-1
 
 Then set in `.env.local`: `STORAGE_DRIVER=s3`, `S3_BUCKET=<BucketName output>`, `AWS_REGION=ap-south-1`, `AWS_PROFILE=intervr-app`. In AWS, leave `AWS_PROFILE` unset and give the app an IAM role instead.
 
+## Privacy, consent and your data
+
+- **Consent before camera and microphone.** The dashboard and the interview room show a notice and make no `getUserMedia` call until it is accepted. The server stores each acceptance in `consents` (kind, version, time) and enforces it: `POST /sessions` answers 403 `consent_required` without a current `camera_mic` consent, and finishing onboarding answers 409 `terms_required` without a current `terms` consent (the onboarding form has a required Terms and Privacy checkbox). To ask everyone again after changing the text, bump `CONSENT_VERSIONS` in `src/modules/consent/schemas.ts`.
+- **Privacy policy and terms** are at `/privacy` and `/terms`. They are **drafts** with `[placeholders]` (company, contact, grievance officer, governing court) and a banner saying so; have them reviewed before launch, check each statement against what you actually run (retention, encryption, processors) and remove the banner. Their version line shows the same `CONSENT_VERSIONS` value.
+- **Export.** Profile page, *Download my data*, or `GET /api/v1/me/export`: profile, resume details (with a 5-minute download link per resume file on S3), interviews with answers and grading, reports, integrity events, usage and consents. Internal fields (storage keys, the hidden answer outline, idempotency and audio keys) are left out. Limited to 5 an hour per user when `RATE_LIMIT_ENABLED=true`.
+- **Delete.** Profile page, *Delete account* (type DELETE), or `DELETE /api/v1/me` with `{ "confirm": "DELETE" }`. It deletes the user's documents, then their files, then the Clerk user last, so a failed step is a retryable 502 `account_delete_incomplete` and the person can still sign in to retry. Every step is safe to repeat, and the Clerk `user.deleted` webhook runs the same cleanup again.
+
+After pulling this change run `pnpm db:indexes` once (new `consents` index).
+
+## Monitoring, analytics and health
+
+- **Errors (Sentry).** Off unless `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser) are set; a DSN is not a secret, use the same value for both. Sentry 11 collects cookies, headers, request bodies and query strings by default, so `src/lib/sentry-options.ts` switches every category off (checked at build time against the SDK) and `src/lib/sentry-scrub.ts` strips what is left. Events carry the error, its stack and the Clerk user id only: no replay, no tracing, no console output. Browser events go through `/monitoring` on your own domain. Set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` on the deploy to upload source maps. The AWS Lambda workers are not covered yet.
+- **Funnel (PostHog).** Off unless `NEXT_PUBLIC_POSTHOG_KEY` is set; `NEXT_PUBLIC_POSTHOG_HOST` is your project's region (for example `https://eu.i.posthog.com`). Four events only: `signup_completed`, `interview_started`, `interview_completed`, `report_viewed`, each with an allowlist of non-text properties (`src/lib/analytics.ts`). No cookies or local storage, no autocapture, page views or session replay; the person is the Clerk id, never a name or email. Requests go through `/ingest` on your own domain. In PostHog, build the funnel under *Product analytics > New insight > Funnel* with the steps `signup_completed` > `interview_started` > `report_viewed`.
+- **Health.** `GET /api/health` pings MongoDB (2 s limit) and answers 200 `{ "status": "ok" }` or 503 `{ "status": "degraded" }` with no error text; point your uptime monitor or load balancer at it. `HEAD /api/health` is a cheap liveness check that does not touch the database.
+
+## End-to-end smoke test (Playwright)
+
+`pnpm e2e` starts the app on port 3100 against an in-memory MongoDB with every AI and voice call mocked (`AI_MOCKS=true`, refused in production), so it costs nothing and never touches real data or keys. The public tests (health, legal pages, signed-out redirect, API 401) always run. The signed-in test signs in with a Clerk testing token, finishes onboarding, accepts the camera/microphone notice, answers five questions by typing and checks the report (mock score 78, Hire).
+
+One-time setup for the signed-in test:
+
+1. In a Clerk **development** instance create a user (any email, for example `e2e@example.com`). No password is needed: the test signs in through Clerk's backend API.
+2. Put `E2E_CLERK_USER_EMAIL=<that email>` in `.env.local`. By default the app's own `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are used; set `E2E_CLERK_PUBLISHABLE_KEY` and `E2E_CLERK_SECRET_KEY` to use a separate instance.
+3. `pnpm e2e:install` (downloads Chromium), then `pnpm e2e`. It can run next to `pnpm dev`: the e2e server builds into `.next-e2e`.
+
+In CI the `e2e` job runs only when the repository secrets `E2E_CLERK_PUBLISHABLE_KEY`, `E2E_CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` exist (it needs a development instance, never production keys).
+
 ## Environment variables
 
 Every variable is listed with a placeholder in [`.env.example`](.env.example) and described in PRD section 9. Never commit `.env*` files other than `.env.example`.
@@ -149,6 +179,7 @@ Every variable is listed with a placeholder in [`.env.example`](.env.example) an
 | `pnpm typecheck` | `tsc --noEmit` |
 | `pnpm lint` | ESLint |
 | `pnpm test` | Run the unit tests (`node:test` via `tsx`) |
+| `pnpm e2e:install` / `pnpm e2e` | Install Chromium for Playwright / run the end-to-end smoke test |
 
 ## Git LFS for avatar models
 
