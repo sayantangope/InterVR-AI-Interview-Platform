@@ -508,6 +508,16 @@ export default function DashboardPage() {
                   <FileText className="w-3 h-3" /> Resume:{" "}
                   {hasResume ? "Attached" : userData?.has_resume ? "Not parsed" : "Missing"}
                 </Badge>
+                {!hasResume && userData?.has_resume && (
+                  <button
+                    type="button"
+                    onClick={retryResumeParsing}
+                    disabled={isRetryingParse}
+                    className="text-xs font-bold px-3 py-1 rounded-full border border-primary/40 text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                  >
+                    {isRetryingParse ? "Parsing…" : "Retry parsing"}
+                  </button>
+                )}
               </div>
             </CardHeader>
 
