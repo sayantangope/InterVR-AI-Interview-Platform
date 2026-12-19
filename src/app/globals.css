@@ -6,9 +6,7 @@
 @layer theme, base, clerk, components, utilities;
 
 /* We replace Clerk's "Manage account" with our own /profile account form. */
-.cl-userButtonPopoverActionButton__manageAccount,
-.cl-userButtonPopoverFooter,
-.cl-footer {
+.cl-userButtonPopoverActionButton__manageAccount {
   display: none !important;
 }
 
