@@ -5,7 +5,7 @@ import { connectDb } from "@/lib/db";
 import { log } from "@/lib/logger";
 import { estimateCostUsd, type PricedCall } from "./pricing";
 import { asPlan, istMonthStart, PLAN_QUOTAS, quotaView, type Plan, type QuotaView } from "./quota";
-import { countInterviewsSince, deleteUsage, insertUsage, type UsageInput } from "./repo";
+import { countInterviewsSince, deleteUsage, findAllUsage, insertUsage, type UsageInput } from "./repo";
 
 export { asPlan, type Plan, type QuotaView };
 
@@ -141,4 +141,19 @@ export async function getQuota(userId: string, plan: Plan, now = new Date()): Pr
 
 function formatResetDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
+}
+
+/** The user's metered usage (counts and estimated cost only, never text), for the data export. */
+export async function exportUserData(userId: string) {
+  await connectDb();
+  return (await findAllUsage(userId)).map((u) => ({
+    at: u.createdAt?.toISOString() ?? null,
+    kind: u.kind,
+    operation: u.operation ?? null,
+    provider: u.provider,
+    model: u.model ?? null,
+    units: u.units,
+    unit: u.unit ?? null,
+    estimatedCostUsd: u.costUsd,
+  }));
 }

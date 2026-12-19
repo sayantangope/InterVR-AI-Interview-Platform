@@ -6,9 +6,11 @@ import { log } from "@/lib/logger";
 import { applyRateLimit, type Limiter, type RateLimitBucket } from "./rate-limit.core";
 
 /** PRD 6: per user 20 grades/min and 60 TTS requests/min. */
-export const RATE_LIMITS: Record<RateLimitBucket, { requests: number; window: "1 m" }> = {
+export const RATE_LIMITS: Record<RateLimitBucket, { requests: number; window: "1 m" | "1 h" }> = {
   grade: { requests: 20, window: "1 m" },
   tts: { requests: 60, window: "1 m" },
+  /** Data export reads everything a user owns, so it is limited to 5 an hour. */
+  export: { requests: 5, window: "1 h" },
 };
 
 let limiters: Partial<Record<RateLimitBucket, Limiter>> = {};

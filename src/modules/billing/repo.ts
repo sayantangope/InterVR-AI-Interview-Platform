@@ -29,3 +29,8 @@ export function countInterviewsSince(userId: string, since: Date): Promise<numbe
 export async function deleteUsage(userId: string, id: string): Promise<void> {
   await UsageLedger.deleteOne({ _id: toObjectId(id), userId: assertUserId(userId) });
 }
+
+/** Every ledger row a user owns, oldest first (data export). */
+export function findAllUsage(userId: string) {
+  return UsageLedger.find({ userId: assertUserId(userId) }).sort({ createdAt: 1 }).lean();
+}

@@ -1,6 +1,6 @@
 import "server-only";
 import { connectDb } from "@/lib/db";
-import { deleteAllForUser, insertEvents, summarize, type NewIntegrityEvent } from "./repo";
+import { deleteAllForUser, findAllForUser, insertEvents, summarize, type NewIntegrityEvent } from "./repo";
 import type { IntegrityEventInput } from "./schemas";
 import { trustScoreFrom } from "./trust";
 
@@ -60,4 +60,16 @@ export async function computeTrust(userId: string, sessionId: string) {
 
 export async function deleteUserData(userId: string): Promise<void> {
   await deleteAllForUser(userId);
+}
+
+/** The user's integrity events (kept 180 days), for the data export. */
+export async function exportUserData(userId: string) {
+  await connectDb();
+  return (await findAllForUser(userId)).map((e) => ({
+    sessionId: String(e.sessionId),
+    type: e.type,
+    payload: e.payload ?? null,
+    clientTime: e.clientTs?.toISOString() ?? null,
+    recordedAt: e.serverTs.toISOString(),
+  }));
 }

@@ -4,10 +4,26 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { AppError } from "@/lib/errors";
 import { updateProfile } from "../profile-resume/service";
 import { AccountError, updateAccount as updateClerkAccount } from "./clerk-account";
+import { exportAllUserData, type ClerkAccountInfo } from "./export-user-data";
 import type { AccountUpdate } from "./schemas";
 
 export { handleClerkWebhook } from "./clerk-webhook";
 export { deleteAllUserData } from "./delete-user-data";
+
+/** The caller's data as one JSON-able object (GET /me/export). */
+export async function exportMyData(userId: string) {
+  return exportAllUserData(userId, {
+    getAccount: async (id): Promise<ClerkAccountInfo | null> => {
+      const user = await (await clerkClient()).users.getUser(id);
+      return {
+        email: user.primaryEmailAddress?.emailAddress ?? null,
+        name: [user.firstName, user.lastName].filter(Boolean).join(" ") || null,
+        username: user.username ?? null,
+        createdAt: user.createdAt ? new Date(user.createdAt).toISOString() : null,
+      };
+    },
+  });
+}
 
 /** Updates name / username / password through Clerk's API (our own "account" form). */
 export async function updateAccount(userId: string, input: AccountUpdate) {

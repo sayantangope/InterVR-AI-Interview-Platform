@@ -68,3 +68,8 @@ export async function releaseEmailClaim(userId: string, reportId: string): Promi
     { $unset: { emailedAt: "" } },
   );
 }
+
+/** Every report a user owns, oldest first (data export). */
+export function findAllForUser(userId: string) {
+  return Report.find({ userId: assertUserId(userId) }).sort({ createdAt: 1 }).lean();
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, mock, test } from "node:test";
 import { createSession } from "@/modules/interview-session/repo";
-import { idParams, jsonRequest, noParams } from "@/test/fixtures";
+import { getRequest, idParams, jsonRequest, noParams } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 
@@ -66,6 +66,12 @@ test("both TTS routes: 429 + Retry-After over the TTS limit", async () => {
   const tts = await import("./speech/tts/route");
   await assertLimited(await tts.POST(jsonRequest("/x", { text: "hello" }), noParams));
   assert.deepEqual(limiter.keys, ["tts:user_a", "tts:user_a"]);
+});
+
+test("data export: 429 + Retry-After over the hourly export limit, keyed by the signed-in user", async () => {
+  const exp = await import("./me/export/route");
+  await assertLimited(await exp.GET(getRequest("/api/v1/me/export"), noParams));
+  assert.deepEqual(limiter.keys, ["export:user_a"]);
 });
 
 test("an Upstash outage fails open: the request reaches its handler", async () => {

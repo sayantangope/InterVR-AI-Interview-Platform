@@ -26,6 +26,7 @@ import {
   claimEmail,
   createReportOnce,
   deleteAllForUser,
+  findAllForUser,
   getReport,
   getReportBySession,
   listReportsForSessions,
@@ -253,4 +254,23 @@ export async function reportsBySession(userId: string, sessionIds: string[]) {
 
 export async function deleteUserData(userId: string): Promise<void> {
   await deleteAllForUser(userId);
+}
+
+/** The user's reports, for the data export. */
+export async function exportUserData(userId: string) {
+  await connectDb();
+  return (await findAllForUser(userId)).map((r) => ({
+    id: String(r._id),
+    sessionId: String(r.sessionId),
+    createdAt: r.createdAt?.toISOString() ?? null,
+    overallScore: r.overallScore,
+    recommendation: r.recommendation,
+    summary: r.summary,
+    strengths: r.strengths ?? [],
+    areasToImprove: r.areasToImprove ?? [],
+    trustScore: r.trustScore ?? null,
+    integritySummary: r.integritySummary ? JSON.parse(JSON.stringify(r.integritySummary)) : null,
+    durationMinutes: r.durationMinutes ?? null,
+    questionsAnswered: r.questionsAnswered ?? null,
+  }));
 }
