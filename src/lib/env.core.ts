@@ -69,6 +69,9 @@ export const envSchema = z
     UPSTASH_REDIS_REST_TOKEN: optional(),
     /** The monthly interview quota is a business rule: on unless switched off (local dev). */
     QUOTA_ENABLED: flag(true),
+    // Error tracking (Sentry). Errors are only sent when a DSN is set; a DSN is not a secret.
+    SENTRY_DSN: optional(),
+    SENTRY_ENVIRONMENT: optional(),
     // Logging
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
   })
