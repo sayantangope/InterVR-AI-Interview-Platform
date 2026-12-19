@@ -1,7 +1,8 @@
 import "server-only";
-import { makeLocalStorage, type Storage } from "./storage.core";
+import { S3Client } from "@aws-sdk/client-s3";
+import { makeLocalStorage, makeS3Storage, type Storage } from "./storage.core";
 
-export type { Storage };
+export type { PresignedPut, Storage } from "./storage.core";
 export { isResumeKeyOwnedBy, newResumeKey } from "./storage.core";
 
 let instance: Storage | undefined;
@@ -14,5 +15,14 @@ export function getStorage(): Storage {
     instance = makeLocalStorage(process.env.LOCAL_UPLOAD_DIR || ".local-uploads");
     return instance;
   }
-  throw new Error(`STORAGE_DRIVER "${driver}" is not available yet (S3 arrives in Phase 0 step 4)`);
+  if (driver === "s3") {
+    const bucket = process.env.S3_BUCKET;
+    if (!bucket) throw new Error('STORAGE_DRIVER=s3 needs S3_BUCKET to be set');
+    instance = makeS3Storage({
+      bucket,
+      client: new S3Client({ region: process.env.AWS_REGION || "ap-south-1" }),
+    });
+    return instance;
+  }
+  throw new Error(`Unknown STORAGE_DRIVER "${driver}" (use "local" or "s3")`);
 }
