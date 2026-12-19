@@ -54,6 +54,7 @@ export default function InterviewRoomPage() {
         avgScore={average}
         reportId={state.reportId}
         reportError={state.reportError}
+        reportStep={state.reportStep}
         onViewReport={() => router.push(`/report/${state.reportId}`)}
         onRetryReport={() => void flow.generateReport()}
         onBack={toDashboard}

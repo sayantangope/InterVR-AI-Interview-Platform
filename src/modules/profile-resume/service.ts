@@ -8,6 +8,7 @@ import { connectDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { AppError, badRequest, notFound, payloadTooLarge, unsupportedType } from "@/lib/errors";
 import { getStorage, isResumeKeyOwnedBy, newResumeKey } from "@/lib/storage";
+import { asPlan, recordLlmUsage, type Plan } from "../billing/service";
 import { fieldsFromClerkUser, fieldsFromWebhookUser } from "./clerk-profile";
 import { makeGetOrCreateProfile } from "./get-or-create";
 import {
@@ -40,6 +41,12 @@ export async function getOrCreateProfile(userId: string) {
   return create(userId);
 }
 
+/** The user's plan, read from the database. A missing profile or unknown value means free. */
+export async function getPlan(userId: string): Promise<Plan> {
+  await connectDb();
+  return asPlan((await getProfile(userId))?.plan);
+}
+
 /** The profile plus its latest resume, in the shape the UI reads. */
 export async function getProfileView(userId: string) {
   const profile = await getOrCreateProfile(userId);
@@ -50,6 +57,14 @@ export async function updateProfile(userId: string, patch: ProfilePatch) {
   await getOrCreateProfile(userId); // make sure the document exists
   const updated = await updateEditableProfile(userId, patch);
   return toClientProfile(updated!, await getLatestResume(userId));
+}
+
+/** Where to send the candidate an email, and what to call them. Read from the database. */
+export async function getContactInfo(userId: string): Promise<{ email?: string; firstName?: string }> {
+  await connectDb();
+  const profile = await getProfile(userId);
+  const name = (profile?.fullName ?? profile?.name ?? "").trim();
+  return { email: profile?.email || undefined, firstName: name.split(/\s+/)[0] || undefined };
 }
 
 /** Candidate context for prompts, always loaded from the database (never from the request). */
@@ -133,12 +148,14 @@ export async function parseResume(userId: string, resumeId: string): Promise<voi
     await setResumeStatus(userId, resumeId, "processing");
     // The provider validates the reply against the schema. Never log the
     // result: it contains the candidate's resume.
-    const { object: parsed } = await getLLMProvider().generateObject({
+    const result = await getLLMProvider().generateObject({
       schema: parsedResumeSchema,
       ...buildResumePrompt(),
       files: [{ data: pdf, mediaType: "application/pdf" }],
       timeoutMs: 45_000, // reading a whole PDF takes longer than the 20 s default
     });
+    await recordLlmUsage(userId, "resume_parse", result);
+    const parsed = result.object;
     await setResumeParsed(userId, resumeId, parsed);
   } catch (error) {
     await setResumeStatus(userId, resumeId, "failed").catch(() => {});

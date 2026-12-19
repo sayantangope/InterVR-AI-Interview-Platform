@@ -30,6 +30,14 @@ export function NavLinks({ isSignedIn }: NavLinksProps) {
               Dashboard
             </Link>
           )}
+          {pathname !== "/progress" && (
+            <Link
+              href="/progress"
+              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+            >
+              Progress
+            </Link>
+          )}
           {/* Avatar goes straight to the profile page; on /profile itself it is hidden and the Dashboard link shows instead. */}
           {pathname !== "/profile" && (
             <Link href="/profile" aria-label="Open your profile" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
-import { Resume } from "@/models";
+import { Resume, UsageLedger } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { idParams } from "@/test/fixtures";
 import { mockLlm, mockRouteEnv } from "@/test/route-mocks";
@@ -95,6 +95,8 @@ test("extracts the resume through the provider with the PDF as a file part and s
   assert.equal(saved.status, "ready");
   assert.deepEqual(saved.parsed!.skills, ["TypeScript", "React"]);
   assert.deepEqual(saved.parsed!.projects![0].techStack, ["Next.js"]);
+  const row = await UsageLedger.findOne({}).lean();
+  assert.deepEqual([row!.kind, row!.operation, row!.userId, row!.sessionId], ["llm", "resume_parse", "user_a", undefined]);
 });
 
 test("an unusable model reply is a 502 and the resume is marked failed", async () => {

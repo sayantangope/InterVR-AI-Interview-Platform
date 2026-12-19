@@ -65,3 +65,13 @@ test("only repo.ts (and the auth guard) use the Mongoose models at runtime; type
 test("tests are exempt", async () => {
   await good("src/modules/reporting/zz-sample.test.ts", 'import { getSession } from "../interview-session/repo";\nimport { Report } from "@/models";\nvoid getSession; void Report;');
 });
+
+test("jobs use a module's service.ts only; only routes and pages enqueue jobs", async () => {
+  const file = "src/jobs/zz-sample.ts";
+  await good(file, 'import { aggregateForReport } from "@/modules/reporting/service";\nvoid aggregateForReport;');
+  await bad(file, 'import { getReport } from "@/modules/reporting/repo";\nvoid getReport;');
+  await good("src/app/api/v1/zz/route.ts", 'import { enqueueJob } from "@/jobs";\nvoid enqueueJob;');
+  await bad("src/lib/zz-sample.ts", 'import { enqueueJob } from "@/jobs";\nvoid enqueueJob;');
+  await bad("src/modules/reporting/zz-sample.ts", 'import { enqueueJob } from "@/jobs";\nvoid enqueueJob;');
+  await bad("src/hooks/zzSample.ts", 'import { enqueueJob } from "@/jobs";\nvoid enqueueJob;');
+});

@@ -3,6 +3,8 @@ export { Resume, type ResumeDoc } from "./Resume";
 export {
   InterviewSession,
   SESSION_STATUSES,
+  REPORT_STEPS,
+  type ReportStep,
   type InterviewSessionDoc,
   type SessionStatus,
 } from "./InterviewSession";

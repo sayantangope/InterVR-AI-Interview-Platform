@@ -7,6 +7,7 @@ import { applyGradingRules } from "@/lib/ai/rules";
 import { codeAnalysisSchema, gradingSchema } from "@/lib/ai/schemas";
 import { badRequest, providerStatus, rateLimited } from "@/lib/errors";
 import { toStoredGrading } from "@/lib/interview/grading";
+import { recordLlmUsage } from "../billing/service";
 import {
   assertAcceptingAnswers,
   getQuestion,
@@ -85,6 +86,8 @@ export async function gradeTurn(userId: string, session: SessionRecord, input: T
     throw error;
   }
 
+  await recordLlmUsage(userId, "grade", result, { sessionId });
+
   // Server-side rules on top of the schema: scores clamped to 0-10 and
   // answers under 15 words capped at 3 overall (PRD 6).
   const grading = applyGradingRules(result.object, input.answer);
@@ -111,11 +114,13 @@ export async function analyzeCode(
   const question = getQuestion(session, input.questionIndex);
 
   const ctx = await getCandidateContext(userId);
-  const { object: analysis } = await getLLMProvider().generateObject({
+  const analysisResult = await getLLMProvider().generateObject({
     schema: codeAnalysisSchema,
     ...buildCodeAnalysisPrompt({ ctx, question, code: input.code, language: input.language }),
     signal: options.signal,
   });
+  await recordLlmUsage(userId, "code_analysis", analysisResult, { sessionId });
+  const analysis = analysisResult.object;
 
   await recordAttempt(userId, sessionId, input.questionIndex, {
     attempt: (question.attempts?.length ?? 0) + 1,

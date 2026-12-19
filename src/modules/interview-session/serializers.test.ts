@@ -20,6 +20,17 @@ test("toClientSession orders questions, numbers them from 1 and hides rubrics an
   assert.ok(!json.includes("SECRET") && !json.includes("mine") && !json.includes("userId"));
 });
 
+test("toClientSession says whether a JD was given but never returns its text", () => {
+  const base = {
+    _id: "abc", topic: "React", difficulty: "Hard (Senior)", duration: "Short (15m)", tone: "Strict",
+    interviewer: "male", status: "ready", questions: [],
+  } as const;
+  const withJd = toClientSession({ ...base, jdText: "TOP SECRET JD" } as never);
+  assert.equal(withJd.hasJd, true);
+  assert.ok(!JSON.stringify(withJd).includes("TOP SECRET JD"));
+  assert.equal(toClientSession({ ...base } as never).hasJd, false);
+});
+
 test("list item carries the report score the dashboard reads", () => {
   const created = new Date("2026-12-01T10:00:00Z");
   const withReport = toClientSessionListItem(

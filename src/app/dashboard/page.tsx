@@ -6,7 +6,9 @@ import toast from "react-hot-toast";
 import { preloadInterviewer } from "@/lib/interviewer/preload";
 import InterviewerChoice from "@/components/interviewer/InterviewerChoice";
 import { DEFAULT_INTERVIEWER, normalizeInterviewer, type InterviewerId } from "@/lib/interviewer/profiles";
-import { canResume, normalizeStatus, STATUS_BADGE, STATUS_TONE_CLASS } from "@/lib/interview/status";
+import { normalizeStatus } from "@/lib/interview/status";
+import { toHistoryRows, type HistoryRow } from "@/lib/interview/history";
+import SessionHistoryTable from "@/components/SessionHistoryTable";
 import {
   History,
   Mic,
@@ -30,6 +32,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api-client";
+import { isOutOfQuota, quotaText, type Quota } from "@/lib/interview/quota-text";
+import { JD_MAX_CHARS } from "@/lib/interview/jd";
+import { parsePrefill } from "@/lib/interview/prefill";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -61,9 +66,21 @@ const MONTH_NAMES = [
   "Nov",
   "Dec",
 ];
+const AVAILABLE_TOPICS = [
+  "Next.js & React",
+  "Flutter & Dart",
+  "PostgreSQL",
+  "Docker & K8s",
+  "System Design",
+  "Behavioral",
+  "Python & Django",
+  "Go & Microservices",
+  "Java & Spring Boot",
+] as const;
+
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function StreakCalendar({ recentInterviews }: { recentInterviews: any[] }) {
+function StreakCalendar({ recentInterviews }: { recentInterviews: HistoryRow[] }) {
   const today = new Date();
   const year = today.getFullYear();
   const month = today.getMonth();
@@ -127,26 +144,24 @@ export default function DashboardPage() {
   ]);
   const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
 
-  // Constant list of topics
-  const availableTopics = [
-    "Next.js & React",
-    "Flutter & Dart",
-    "PostgreSQL",
-    "Docker & K8s",
-    "System Design",
-    "Behavioral",
-    "Python & Django",
-    "Go & Microservices",
-    "Java & Spring Boot",
-  ];
   const [difficulty, setDifficulty] = useState("Medium (Junior/Mid)");
   const [duration, setDuration] = useState("Short (15m)");
   const [tone, setTone] = useState("Strict");
   const [interviewer, setInterviewer] = useState<InterviewerId>(DEFAULT_INTERVIEWER);
   const [isStarting, setIsStarting] = useState(false);
+  const [jdText, setJdText] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
+
+  const [quota, setQuota] = useState<Quota | null>(null);
+  const outOfQuota = isOutOfQuota(quota);
+  const refreshQuota = async () => {
+    // Optional information: if it cannot be loaded the dashboard simply shows nothing.
+    const result = await api<{ quota: Quota }>("/me/usage").catch(() => null);
+    if (result) setQuota(result.quota);
+  };
 
   const [userData, setUserData] = useState<any>(null);
-  const [recentInterviews, setRecentInterviews] = useState<any[]>([]);
+  const [recentInterviews, setRecentInterviews] = useState<HistoryRow[]>([]);
   const [stats, setStats] = useState({
     confidenceScore: 0,
     gazeScore: 0,
@@ -165,6 +180,17 @@ export default function DashboardPage() {
   }, []);
   useEffect(() => { void preloadInterviewer(interviewer); }, [interviewer]);
 
+  // "Practise this next" on /progress links here with ?topics=&difficulty=. Apply it once, then clear the URL.
+  useEffect(() => {
+    const prefill = parsePrefill(new URLSearchParams(window.location.search), AVAILABLE_TOPICS);
+    if (!prefill.topics && !prefill.difficulty) return;
+    if (prefill.topics) setSelectedTopics(prefill.topics);
+    if (prefill.difficulty) setDifficulty(prefill.difficulty);
+    setPrefilled(true);
+    router.replace("/dashboard");
+    document.getElementById("interview-setup")?.scrollIntoView({ block: "start" });
+  }, [router]);
+
   const chooseInterviewer = (choice: InterviewerId) => {
     setInterviewer(choice);
     try { localStorage.setItem("inter-vr:interviewer", choice); } catch { /* Optional preference storage. */ }
@@ -174,9 +200,10 @@ export default function DashboardPage() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [profileRes, sessionsRes] = await Promise.allSettled([
+        const [profileRes, sessionsRes, quotaRes] = await Promise.allSettled([
           api<{ profile: any }>("/me/profile"),
           api<{ sessions: any[] }>("/sessions"),
+          api<{ quota: Quota }>("/me/usage"),
         ]);
         const signedOut = [profileRes, sessionsRes].some(
           (r) => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401,
@@ -189,26 +216,10 @@ export default function DashboardPage() {
 
         // Profile and recent sessions (each with its report score, if any)
         if (profileRes.status === "fulfilled") setUserData(profileRes.value.profile);
+        if (quotaRes.status === "fulfilled") setQuota(quotaRes.value.quota);
         const sessData: any[] = sessionsRes.value.sessions;
 
-        // Map sessions to UI format
-        const mappedInterviews = (sessData || []).map((sess: any) => {
-          const report = sess.reports?.[0];
-          return {
-            id: sess.id,
-            reportId: report?.id || null,
-            date: new Date(sess.created_at).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            }),
-            type: sess.topic,
-            persona: sess.tone,
-            score: report ? `${report.overall_score}%` : "Pending",
-            rawScore: report?.overall_score || 0,
-            status: normalizeStatus(sess.status),
-          };
-        });
+        const mappedInterviews = toHistoryRows(sessData || []);
         setRecentInterviews(mappedInterviews);
 
         // Calculate Stats
@@ -284,6 +295,7 @@ export default function DashboardPage() {
           duration,
           tone,
           interviewer,
+          jdText: jdText.trim() || undefined,
         },
         fallback: "Failed to create session",
       });
@@ -307,6 +319,7 @@ export default function DashboardPage() {
       toast.error(error.message || "Something went wrong.");
     } finally {
       setIsStarting(false);
+      void refreshQuota(); // the interview just started (or was refused) changes what is left
     }
   };
 
@@ -468,7 +481,7 @@ export default function DashboardPage() {
           </Card>
 
           {/* Right: Primary Action Card */}
-          <Card className="relative overflow-hidden border-border bg-card/80 backdrop-blur-xl shadow-2xl rounded-[2rem]">
+          <Card id="interview-setup" className="relative overflow-hidden border-border bg-card/80 backdrop-blur-xl shadow-2xl rounded-[2rem]">
             <CardHeader className="text-center md:text-left">
               <CardTitle className="text-2xl md:text-3xl font-extrabold tracking-tight text-card-foreground">
                 Enter the VR Interview Room
@@ -477,6 +490,11 @@ export default function DashboardPage() {
                 Configure your simulation parameters. The AI will adapt
                 dynamically to your answers.
               </CardDescription>
+              {prefilled && (
+                <p role="status" className="text-sm font-medium text-primary">
+                  Pre-filled from your weak areas. Change anything before you start.
+                </p>
+              )}
 
               <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-4">
                 <Badge
@@ -565,7 +583,7 @@ export default function DashboardPage() {
                       align="start"
                       sideOffset={8}
                     >
-                      {availableTopics.map((topicOption) => (
+                      {AVAILABLE_TOPICS.map((topicOption) => (
                         <DropdownMenuCheckboxItem
                           key={topicOption}
                           checked={selectedTopics.includes(topicOption)}
@@ -646,6 +664,42 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              <details className="group rounded-lg border border-input bg-background/50 px-4 py-3">
+                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+                  Paste a job description (optional)
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <label htmlFor="jd-text" className="text-sm text-muted-foreground">
+                    Questions will be tailored to this role and your resume.
+                  </label>
+                  <textarea
+                    id="jd-text"
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    maxLength={JD_MAX_CHARS}
+                    rows={6}
+                    disabled={isStarting}
+                    placeholder="Paste the job description here…"
+                    className="w-full bg-background border border-input shadow-sm text-foreground rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-ring focus:ring-1 focus:ring-ring transition-all disabled:opacity-60"
+                  />
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span aria-live="polite">
+                      {jdText.length} / {JD_MAX_CHARS}
+                    </span>
+                    {jdText && (
+                      <button
+                        type="button"
+                        onClick={() => setJdText("")}
+                        disabled={isStarting}
+                        className="font-bold text-primary hover:text-primary/80 disabled:opacity-50"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </details>
+
               <InterviewerChoice value={interviewer} onChange={chooseInterviewer} disabled={isStarting} />
 
               <div className="pt-4 flex flex-col items-center gap-6">
@@ -653,7 +707,8 @@ export default function DashboardPage() {
                   ref={buttonRef}
                   onClick={startSimulation}
                   onMouseMove={handleMouseMove}
-                  disabled={isStarting}
+                  disabled={isStarting || outOfQuota}
+                  aria-describedby={quota ? "quota-status" : undefined}
                   className="group relative overflow-hidden w-full md:w-2/3 h-16 text-lg font-bold rounded-full bg-primary hover:bg-primary/90 text-primary-foreground transition-all duration-300 shadow-[0_8px_20px_rgba(249,115,22,0.3)] hover:shadow-[0_12px_25px_rgba(249,115,22,0.4)] disabled:opacity-70 disabled:cursor-not-allowed border-none"
                 >
                   <div className="relative z-10 flex items-center justify-center gap-3">
@@ -670,6 +725,16 @@ export default function DashboardPage() {
                     )}
                   </div>
                 </Button>
+
+                {quota && (
+                  <p
+                    id="quota-status"
+                    aria-live="polite"
+                    className={`-mt-3 text-center text-sm font-medium ${outOfQuota ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {quotaText(quota)}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-muted-foreground bg-background/50 px-6 py-3 rounded-full border border-border shadow-sm">
                   <div className="flex items-center gap-2">
@@ -879,117 +944,7 @@ export default function DashboardPage() {
           <h3 className="text-lg font-bold mb-4 tracking-tight text-foreground">
             Recent Sessions
           </h3>
-          <Card className="bg-card/80 border-border shadow-md backdrop-blur-md overflow-hidden relative min-h-[150px] rounded-xl">
-            {loading && (
-              <div className="absolute inset-0 bg-background/60 backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-3">
-                <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                <span className="text-sm font-medium text-muted-foreground">
-                  Loading history...
-                </span>
-              </div>
-            )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-muted-foreground uppercase bg-muted/50 border-b border-border">
-                  <tr>
-                    <th className="px-6 py-4 font-bold">Date</th>
-                    <th className="px-6 py-4 font-bold">Type</th>
-                    <th className="px-6 py-4 font-bold">Persona</th>
-                    <th className="px-6 py-4 font-bold text-center">Score</th>
-                    <th className="px-6 py-4 font-bold text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {!loading &&
-                    recentInterviews.map((interview) => (
-                      <tr
-                        key={interview.id}
-                        className="border-b border-border/50 last:border-0 hover:bg-muted/50 transition-colors"
-                      >
-                        <td className="px-6 py-4 text-muted-foreground font-medium whitespace-nowrap">
-                          {interview.date}
-                        </td>
-                        <td className="px-6 py-4 text-foreground font-medium">
-                          {interview.type}
-                        </td>
-                        <td className="px-6 py-4">
-                          <Badge
-                            variant="outline"
-                            className="border-border bg-background text-muted-foreground font-semibold"
-                          >
-                            {interview.persona}
-                          </Badge>
-                        </td>
-                        <td className="px-6 py-4 font-black text-center text-base">
-                          {interview.status === "completed" ? (
-                            <span
-                              className={
-                                interview.rawScore > 85
-                                  ? "text-emerald-500"
-                                  : "text-primary"
-                              }
-                            >
-                              {interview.score}
-                            </span>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className={`${STATUS_TONE_CLASS[STATUS_BADGE[normalizeStatus(interview.status)].tone]} font-semibold`}
-                            >
-                              {STATUS_BADGE[normalizeStatus(interview.status)].label}
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          {interview.status === "completed" &&
-                          interview.reportId ? (
-                            <Button
-                              variant="default"
-                              size="sm"
-                              className="h-8 shadow-[0_4px_10px_rgba(249,115,22,0.2)] bg-primary hover:bg-primary/90 text-primary-foreground rounded-full font-bold px-4"
-                              onClick={() =>
-                                router.push(`/report/${interview.reportId}`)
-                              }
-                            >
-                              View Report
-                            </Button>
-                          ) : canResume(normalizeStatus(interview.status)) ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 shadow-sm border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted rounded-full font-bold px-4 transition-colors"
-                              onClick={() =>
-                                router.push(`/interview/${interview.id}`)
-                              }
-                            >
-                              Resume/Retry
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  {!loading && recentInterviews.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-12 text-center">
-                        <div className="flex flex-col items-center justify-center gap-2">
-                          <History className="w-8 h-8 text-muted-foreground/50" />
-                          <p className="text-muted-foreground font-bold">
-                            No interviews completed yet.
-                          </p>
-                          <p className="text-muted-foreground/70 text-xs font-medium text-balance max-w-sm mt-1">
-                            When you complete your first mock interview, your
-                            details and report will show up here.
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <SessionHistoryTable interviews={recentInterviews} loading={loading} />
         </div>
       </div>
     </div>

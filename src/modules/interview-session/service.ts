@@ -3,40 +3,82 @@ import { buildQuestionsPrompt } from "@/lib/ai/prompts/questions";
 import { getLLMProvider } from "@/lib/ai/providers";
 import { questionSetSchema } from "@/lib/ai/schemas";
 import { connectDb } from "@/lib/db";
-import { conflict, notFound } from "@/lib/errors";
-import { getCandidateContext } from "../profile-resume/service";
+import { getEnv } from "@/lib/env";
+import { AppError, conflict, notFound } from "@/lib/errors";
+import { Types } from "mongoose";
+import { recordLlmUsage, releaseInterview, reserveInterview } from "../billing/service";
+import { getCandidateContext, getPlan } from "../profile-resume/service";
 import {
   addAttempt,
   claimForReport,
+  clearReportDraft,
+  countOpenSessions,
   createSession as insertSession,
   deleteAllForUser,
   getSession,
   listSessions,
   setGrading,
   setQuestions,
+  setReportDraft,
+  setReportStep,
   transitionStatus,
   type AttemptInput,
   type GradingInput,
   type NewQuestionInput,
+  type ReportDraft,
+  type ReportStep,
   type SessionRecord,
   type SessionStatus,
 } from "./repo";
 import { questionCountFor, type CreateSessionInput } from "./schemas";
 import { toClientSession, toClientSessionListItem } from "./serializers";
 
-export type { AttemptInput, GradingInput, SessionRecord, SessionStatus };
+export type { AttemptInput, GradingInput, ReportDraft, ReportStep, SessionRecord, SessionStatus };
 
-/** Creates a session. The server sets status 'pending' and no questions (P15). */
+/** PRD 6: at most this many open interviews per user (enforced with RATE_LIMIT_ENABLED). */
+export const MAX_OPEN_SESSIONS = 3;
+/** An open interview untouched for this long is treated as abandoned and stops counting. */
+export const OPEN_SESSION_WINDOW_MS = 2 * 3_600_000;
+
+/**
+ * Creates a session. The server sets status 'pending' and no questions (P15).
+ * Before inserting it checks the concurrent-session cap (RATE_LIMIT_ENABLED)
+ * and counts the interview against this month's quota; both refuse with a 429.
+ */
 export async function createSession(userId: string, input: CreateSessionInput): Promise<{ sessionId: string }> {
   await connectDb();
-  const session = await insertSession(userId, {
-    topic: input.topics.join(", "),
-    difficulty: input.difficulty,
-    duration: input.duration,
-    tone: input.tone,
-    interviewer: input.interviewer,
-  });
-  return { sessionId: String(session._id) };
+  if (getEnv().RATE_LIMIT_ENABLED) {
+    const open = await countOpenSessions(userId, new Date(Date.now() - OPEN_SESSION_WINDOW_MS));
+    if (open >= MAX_OPEN_SESSIONS) {
+      throw new AppError(
+        429,
+        "too_many_sessions",
+        `You already have ${MAX_OPEN_SESSIONS} interviews in progress. Finish one, or wait for it to expire, before starting another.`,
+        true,
+      );
+    }
+  }
+
+  const sessionId = String(new Types.ObjectId());
+  const reservation = await reserveInterview(userId, await getPlan(userId), sessionId);
+  try {
+    await insertSession(
+      userId,
+      {
+        topic: input.topics.join(", "),
+        difficulty: input.difficulty,
+        duration: input.duration,
+        tone: input.tone,
+        interviewer: input.interviewer,
+        jdText: input.jdText,
+      },
+      sessionId,
+    );
+  } catch (error) {
+    await releaseInterview(userId, reservation);
+    throw error;
+  }
+  return { sessionId };
 }
 
 export async function listRecentSessions(userId: string, limit = 10) {
@@ -74,10 +116,12 @@ export async function generateQuestions(userId: string, session: SessionRecord):
   try {
     const count = questionCountFor(session.duration);
     const ctx = await getCandidateContext(userId);
-    const { object } = await getLLMProvider().generateObject({
+    const result = await getLLMProvider().generateObject({
       schema: questionSetSchema,
       ...buildQuestionsPrompt({ ctx, session, questionCount: count }),
     });
+    await recordLlmUsage(userId, "questions", result, { sessionId });
+    const { object } = result;
     const questions: NewQuestionInput[] = object.questions.slice(0, count).map((q) => ({
       text: q.question,
       expectedOutline: q.expected_answer_outline,
@@ -136,4 +180,20 @@ export async function claimSessionForReport(userId: string, sessionId: string, c
 
 export async function deleteUserData(userId: string): Promise<void> {
   await deleteAllForUser(userId);
+}
+
+/** Progress marker for the report pipeline. */
+export async function markReportStep(userId: string, sessionId: string, step: ReportStep) {
+  await connectDb();
+  return setReportStep(userId, sessionId, step);
+}
+
+export async function saveReportDraft(userId: string, sessionId: string, draft: ReportDraft) {
+  await connectDb();
+  return setReportDraft(userId, sessionId, draft);
+}
+
+export async function discardReportDraft(userId: string, sessionId: string) {
+  await connectDb();
+  return clearReportDraft(userId, sessionId);
 }

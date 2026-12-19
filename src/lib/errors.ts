@@ -13,6 +13,8 @@ export class AppError extends Error {
     public readonly code: string,
     message: string,
     public readonly retryable = false,
+    /** Sent as the `Retry-After` header (seconds) when set. */
+    public readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "AppError";
@@ -28,8 +30,8 @@ export const notFound = (message = "Not found.") => new AppError(404, "not_found
 export const conflict = (message: string) => new AppError(409, "conflict", message);
 export const payloadTooLarge = (message: string) => new AppError(413, "too_large", message);
 export const unsupportedType = (message: string) => new AppError(415, "unsupported_type", message);
-export const rateLimited = (message = "Too many requests. Please slow down and retry.") =>
-  new AppError(429, "rate_limited", message, true);
+export const rateLimited = (message = "Too many requests. Please slow down and retry.", retryAfterSeconds?: number) =>
+  new AppError(429, "rate_limited", message, true, retryAfterSeconds);
 export const unavailable = (message: string, code = "unavailable") => new AppError(503, code, message, true);
 
 export interface ErrorInfo {
@@ -40,6 +42,7 @@ export interface ErrorInfo {
   retryable: boolean;
   /** False for bugs and unknown failures: the caller should log them. */
   expected: boolean;
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -48,7 +51,14 @@ export interface ErrorInfo {
  */
 export function describeError(err: unknown): ErrorInfo {
   if (err instanceof AppError) {
-    return { status: err.status, code: err.code, message: err.message, retryable: err.retryable, expected: true };
+    return {
+      status: err.status,
+      code: err.code,
+      message: err.message,
+      retryable: err.retryable,
+      expected: true,
+      retryAfterSeconds: err.retryAfterSeconds,
+    };
   }
   if (err instanceof ZodError || err instanceof InvalidIdError) {
     return { status: 400, code: "bad_request", message: "Invalid request.", retryable: false, expected: true };
@@ -110,8 +120,9 @@ export interface ErrorBody {
 
 /** The PRD 5 error envelope: `{ error: { code, message, retryable } }`. */
 export function toErrorResponse(err: unknown): NextResponse<ErrorBody> {
-  const { status, code, message, retryable } = describeError(err);
-  return NextResponse.json({ error: { code, message, retryable } }, { status });
+  const { status, code, message, retryable, retryAfterSeconds } = describeError(err);
+  const headers = retryAfterSeconds ? { "Retry-After": String(Math.max(1, Math.ceil(retryAfterSeconds))) } : undefined;
+  return NextResponse.json({ error: { code, message, retryable } }, { status, headers });
 }
 
 /** The PRD 5 success envelope: `{ data }`. */

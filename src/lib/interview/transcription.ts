@@ -1,4 +1,10 @@
-interface AssemblyTranscript { id?: string; status?: string; text?: string | null; error?: string }
+interface AssemblyTranscript { id?: string; status?: string; text?: string | null; error?: string; audio_duration?: number | null }
+
+export interface TranscriptionResult {
+  text: string;
+  /** Length of the recording as reported by the provider (what it bills on); 0 if not reported. */
+  audioSeconds: number;
+}
 
 async function readResponse<T>(response: Response, operation: string): Promise<T> {
   if (!response.ok) throw new Error(`${operation} failed (${response.status}). Please retry transcription.`);
@@ -14,7 +20,7 @@ function wait(ms: number, signal: AbortSignal) {
   });
 }
 
-export async function transcribeAudio(audio: File, apiKey: string, signal: AbortSignal): Promise<string> {
+export async function transcribeAudio(audio: File, apiKey: string, signal: AbortSignal): Promise<TranscriptionResult> {
   const headers = { Authorization: apiKey };
   const upload = await readResponse<{ upload_url: string }>(await fetch("https://api.assemblyai.com/v2/upload", {
     method: "POST", headers: { ...headers, "Content-Type": "application/octet-stream" }, body: audio, signal,
@@ -33,7 +39,10 @@ export async function transcribeAudio(audio: File, apiKey: string, signal: Abort
 
   while (true) {
     signal.throwIfAborted();
-    if (result.status === "completed") return result.text?.trim() ?? "";
+    if (result.status === "completed") {
+      const seconds = result.audio_duration;
+      return { text: result.text?.trim() ?? "", audioSeconds: typeof seconds === "number" && seconds > 0 ? seconds : 0 };
+    }
     if (result.status === "error") throw new Error(result.error || "The transcription service could not process this recording.");
     if (result.status !== "queued" && result.status !== "processing") throw new Error("The transcription service returned an invalid job status.");
     // Poll soon after submission; do not incur a mandatory one-second delay

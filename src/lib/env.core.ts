@@ -7,6 +7,14 @@ const optional = () =>
 const withDefault = <T extends z.ZodType>(schema: T, fallback: z.input<T>) =>
   z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), schema.default(fallback as never));
 
+/** "true"/"1" and "false"/"0" (any case); blank means the default. Anything else is invalid. */
+const flag = (fallback: boolean) =>
+  z.preprocess((v) => {
+    if (typeof v !== "string" || v.trim() === "") return undefined;
+    const t = v.trim().toLowerCase();
+    return t === "true" || t === "1" ? true : t === "false" || t === "0" ? false : v;
+  }, z.boolean().default(fallback));
+
 /** "a, b,,c" -> ["a", "b", "c"]. */
 const csv = z.preprocess(
   (v) =>
@@ -29,15 +37,25 @@ export const envSchema = z
     // Database
     MONGODB_URI: z.string().trim().min(1),
     MONGODB_DB: optional(),
-    // Clerk
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().trim().min(1),
-    CLERK_SECRET_KEY: z.string().trim().min(1),
+    MONGODB_MAX_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(100), 10),
+    /** "web" = the Next.js app; "worker" = an AWS Lambda running src/jobs (no Clerk, no browser keys). */
+    APP_RUNTIME: withDefault(z.enum(["web", "worker"]), "web"),
+    // Clerk (web only; checked below)
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: optional(),
+    CLERK_SECRET_KEY: optional(),
     CLERK_WEBHOOK_SIGNING_SECRET: optional(),
     // Storage
     STORAGE_DRIVER: withDefault(z.enum(["local", "s3"]), "local"),
     LOCAL_UPLOAD_DIR: withDefault(z.string().trim().min(1), ".local-uploads"),
     S3_BUCKET: optional(),
     AWS_REGION: withDefault(z.string().trim().min(1), "ap-south-1"),
+    // Background jobs (PRD 3): inline = run in-process, sqs = publish to Amazon SQS
+    JOBS_MODE: withDefault(z.enum(["inline", "sqs"]), "inline"),
+    JOBS_QUEUE_URL: optional(),
+    // Email (PRD 3): console = print to the terminal, ses = Amazon SES
+    EMAIL_DRIVER: withDefault(z.enum(["console", "ses"]), "console"),
+    SES_FROM_EMAIL: optional(),
+    NEXT_PUBLIC_APP_URL: optional(),
     // AI providers
     LLM_PROVIDER: withDefault(z.string().trim().min(1), "gemini"),
     LLM_FALLBACK_PROVIDERS: csv,
@@ -45,12 +63,34 @@ export const envSchema = z
     GEMINI_MODEL: withDefault(z.string().trim().min(1), "gemini-3.5-flash-lite"),
     ASSEMBLYAI_API_KEY: optional(),
     UNREAL_SPEECH_API_KEY: optional(),
+    // Rate limits (Upstash) and quotas (PRD 6)
+    RATE_LIMIT_ENABLED: flag(false),
+    UPSTASH_REDIS_REST_URL: optional(),
+    UPSTASH_REDIS_REST_TOKEN: optional(),
+    /** The monthly interview quota is a business rule: on unless switched off (local dev). */
+    QUOTA_ENABLED: flag(true),
     // Logging
     LOG_LEVEL: withDefault(z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]), "info"),
   })
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER === "s3" && !env.S3_BUCKET) {
       ctx.addIssue({ code: "custom", path: ["S3_BUCKET"], message: "required when STORAGE_DRIVER=s3" });
+    }
+    if (env.APP_RUNTIME === "web") {
+      for (const name of ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"] as const) {
+        if (!env[name]) ctx.addIssue({ code: "custom", path: [name], message: "required for the web app" });
+      }
+    }
+    if (env.EMAIL_DRIVER === "ses" && !env.SES_FROM_EMAIL) {
+      ctx.addIssue({ code: "custom", path: ["SES_FROM_EMAIL"], message: "required when EMAIL_DRIVER=ses" });
+    }
+    if (env.JOBS_MODE === "sqs" && !env.JOBS_QUEUE_URL) {
+      ctx.addIssue({ code: "custom", path: ["JOBS_QUEUE_URL"], message: "required when JOBS_MODE=sqs" });
+    }
+    if (env.RATE_LIMIT_ENABLED) {
+      for (const name of ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"] as const) {
+        if (!env[name]) ctx.addIssue({ code: "custom", path: [name], message: "required when RATE_LIMIT_ENABLED=true" });
+      }
     }
   });
 
