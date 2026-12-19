@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { buildGradePrompt, PROMPT_VERSION } from "@/lib/ai/prompts/grade";
 import { getLLMProvider } from "@/lib/ai/providers";
+import { applyGradingRules } from "@/lib/ai/rules";
 import { gradingSchema } from "@/lib/ai/schemas";
 import { jsonError, requireSessionOwner, toErrorResponse } from "@/lib/auth/guards";
 import { toStoredGrading } from "@/lib/interview/grading";
@@ -74,12 +75,9 @@ export async function POST(request: NextRequest) {
       signal: request.signal,
       timeoutMs: 30_000,
     });
-    const grading = result.object;
-
-    // Very short answers can't score high (PRD 6).
-    if (body.answer.split(/\s+/).length < 15) {
-      grading.overall_score = Math.min(grading.overall_score, 3);
-    }
+    // Server-side rules on top of the schema: scores clamped to 0-10 and
+    // answers under 15 words capped at 3 overall (PRD 6).
+    const grading = applyGradingRules(result.object, body.answer);
 
     const stored = toStoredGrading(grading, {
       model: result.model,
