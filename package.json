@@ -5,6 +5,8 @@
   "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "next dev",
+    "dev:aws": "node scripts/dev-aws.mjs",
+    "dev:local": "node scripts/dev-local.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

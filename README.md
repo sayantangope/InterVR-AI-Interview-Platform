@@ -30,6 +30,15 @@ cp .env.example .env.local   # then fill in the values
 pnpm dev                     # http://localhost:3000
 ```
 
+Two ready-made modes pick their settings from one env file each (values from that file win over the other file and over your shell):
+
+| Command | Env file | File storage |
+| --- | --- | --- |
+| `pnpm dev:aws` | `.env` | Amazon S3 (`STORAGE_DRIVER=s3`, needs `S3_BUCKET`, `AWS_REGION`, ideally `AWS_PROFILE`) |
+| `pnpm dev:local` | `.env.local` | Files in `LOCAL_UPLOAD_DIR` (`STORAGE_DRIVER=local`), no AWS needed |
+
+Next.js allows one dev server per project folder, so stop one before starting the other. Both use port 3000 (set `PORT` to change it; the bucket's CORS only allows `http://localhost:3000`).
+
 ## Auth (Clerk)
 
 Sign-in is Clerk with Google only. Pages `/dashboard`, `/interview`, `/report`, `/profile` and `/onboarding` are protected by `src/proxy.ts`; API routes use the guards in `src/lib/auth/guards.ts` and answer JSON 401/403/404. A server layout sends users whose profile has `onboardingCompleted: false` to `/onboarding`.
