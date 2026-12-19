@@ -6,6 +6,9 @@
  */
 export const publicEnv = {
   sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN || undefined,
+  /** PostHog project key (public by design) and region host, e.g. https://eu.i.posthog.com. Off when the key is empty. */
+  posthogKey: process.env.NEXT_PUBLIC_POSTHOG_KEY || undefined,
+  posthogHost: process.env.NEXT_PUBLIC_POSTHOG_HOST || undefined,
   /** Which deployment errors came from (production, preview, ...). */
   appEnvironment: process.env.NEXT_PUBLIC_SENTRY_ENVIRONMENT || process.env.NODE_ENV,
 };

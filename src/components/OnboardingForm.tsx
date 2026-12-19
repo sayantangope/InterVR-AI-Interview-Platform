@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/lib/api-client";
+import { track } from "@/lib/analytics";
 import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-client";
 
 const onboardingSchema = z.object({
@@ -130,6 +131,7 @@ export function OnboardingForm() {
       //    then save the onboarding details; finishing onboarding needs that record.
       await api("/me/consents", { method: "POST", json: { kind: "terms" }, fallback: "Could not save your acceptance." });
       await saveProfile(data);
+      track("signup_completed");
 
       // 3. Fire-and-forget: parse the resume with Gemini in the background
       startResumeParsing(resumeId);

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { CodeAnalysis } from "@/components/CodeSandbox";
+import { trackOnce } from "@/lib/analytics";
 import { api, ApiError } from "@/lib/api-client";
 import { parseGradingResult } from "@/lib/interview/grading";
 import { isActive, nextStep, resolveResume, type ApiSession } from "@/lib/interview/machine";
@@ -56,6 +57,7 @@ export function useInterviewFlow(deps: FlowDeps) {
         signal: AbortSignal.timeout(15_000),
         fallback: "Could not generate your report.",
       });
+      trackOnce("interview_completed", sessionId, { questionsAnswered: depsRef.current.machine.stateRef.current.answeredCount });
       // 202 means the report is queued: poll until it is ready.
       const reportId = data.reportId ?? (await waitForReport(sessionId, {
           signal: pollAbortRef.current.signal,
@@ -110,13 +112,15 @@ export function useInterviewFlow(deps: FlowDeps) {
     // Preload voices (some browsers load them lazily)
     window.speechSynthesis?.getVoices();
 
-    const { questions, index } = d.machine.stateRef.current;
+    const { questions, index, session } = d.machine.stateRef.current;
     const q = questions[index];
     if (!q) return;
     send({ type: "START" });
+    // A resumed interview (index > 0) was already counted when it first started.
+    if (index === 0) trackOnce("interview_started", sessionId, { difficulty: session?.difficulty, duration: session?.duration });
     await depsRef.current.speak(`Question ${index + 1}: ${q.question}`);
     send({ type: "SPEECH_DONE" });
-  }, [send]);
+  }, [send, sessionId]);
 
   // ── Recording ───────────────────────────────────────────────────────────────
   const startRecording = useCallback(async () => {
