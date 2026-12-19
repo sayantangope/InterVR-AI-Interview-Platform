@@ -39,6 +39,22 @@ test("POST /sessions: 401 signed out; creates a pending, empty session for the c
   assert.equal(doc!.questions.length, 0);
 });
 
+test("POST /sessions: stores a trimmed job description; blank is not stored; too long is 400", async () => {
+  const { POST } = await import("./route");
+  const withJd = await POST(post({ ...body, jdText: "  Node.js backend engineer  " }), noParams);
+  assert.equal(withJd.status, 201);
+  const stored = await InterviewSession.findById((await withJd.json()).data.sessionId).lean();
+  assert.equal(stored!.jdText, "Node.js backend engineer");
+
+  const blank = await POST(post({ ...body, jdText: "   " }), noParams);
+  assert.equal(blank.status, 201);
+  const blankDoc = await InterviewSession.findById((await blank.json()).data.sessionId).lean();
+  assert.equal(blankDoc!.jdText, undefined);
+
+  assert.equal((await POST(post({ ...body, jdText: "x".repeat(10_001) }), noParams)).status, 400);
+  assert.equal(await InterviewSession.countDocuments({}), 2);
+});
+
 test("POST /sessions: a client cannot choose status, questions or userId (P15)", async () => {
   const { POST } = await import("./route");
   for (const extra of [{ status: "completed" }, { questions: [{ text: "x" }] }, { userId: "user_b" }]) {

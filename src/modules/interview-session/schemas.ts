@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JD_MAX_CHARS } from "@/lib/interview/jd";
 
 export const DIFFICULTIES = ["Easy (Intern)", "Medium (Junior/Mid)", "Hard (Senior)"] as const;
 export const DURATIONS = ["Short (15m)", "Medium (30m)", "Long (45m)"] as const;
@@ -16,5 +17,12 @@ export const createSessionSchema = z.strictObject({
   duration: z.enum(DURATIONS),
   tone: z.enum(TONES),
   interviewer: z.enum(["male", "female"]),
+  /** Optional pasted job description; blank becomes "not set". */
+  jdText: z
+    .string()
+    .trim()
+    .max(JD_MAX_CHARS)
+    .optional()
+    .transform((s) => s || undefined),
 });
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;

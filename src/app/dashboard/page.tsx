@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api-client";
 import { isOutOfQuota, quotaText, type Quota } from "@/lib/interview/quota-text";
+import { JD_MAX_CHARS } from "@/lib/interview/jd";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -145,6 +146,7 @@ export default function DashboardPage() {
   const [tone, setTone] = useState("Strict");
   const [interviewer, setInterviewer] = useState<InterviewerId>(DEFAULT_INTERVIEWER);
   const [isStarting, setIsStarting] = useState(false);
+  const [jdText, setJdText] = useState("");
 
   const [quota, setQuota] = useState<Quota | null>(null);
   const outOfQuota = isOutOfQuota(quota);
@@ -295,6 +297,7 @@ export default function DashboardPage() {
           duration,
           tone,
           interviewer,
+          jdText: jdText.trim() || undefined,
         },
         fallback: "Failed to create session",
       });
@@ -657,6 +660,42 @@ export default function DashboardPage() {
                   </Select>
                 </div>
               </div>
+
+              <details className="group rounded-lg border border-input bg-background/50 px-4 py-3">
+                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+                  Paste a job description (optional)
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <label htmlFor="jd-text" className="text-sm text-muted-foreground">
+                    Questions will be tailored to this role and your resume.
+                  </label>
+                  <textarea
+                    id="jd-text"
+                    value={jdText}
+                    onChange={(e) => setJdText(e.target.value)}
+                    maxLength={JD_MAX_CHARS}
+                    rows={6}
+                    disabled={isStarting}
+                    placeholder="Paste the job description here…"
+                    className="w-full bg-background border border-input shadow-sm text-foreground rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-ring focus:ring-1 focus:ring-ring transition-all disabled:opacity-60"
+                  />
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span aria-live="polite">
+                      {jdText.length} / {JD_MAX_CHARS}
+                    </span>
+                    {jdText && (
+                      <button
+                        type="button"
+                        onClick={() => setJdText("")}
+                        disabled={isStarting}
+                        className="font-bold text-primary hover:text-primary/80 disabled:opacity-50"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </details>
 
               <InterviewerChoice value={interviewer} onChange={chooseInterviewer} disabled={isStarting} />
 

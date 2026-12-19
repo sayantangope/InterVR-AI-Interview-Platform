@@ -70,6 +70,7 @@ export async function createSession(userId: string, input: CreateSessionInput): 
         duration: input.duration,
         tone: input.tone,
         interviewer: input.interviewer,
+        jdText: input.jdText,
       },
       sessionId,
     );
