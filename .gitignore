@@ -43,3 +43,6 @@ next-env.d.ts
 # keep example env, ignore real ones
 !.env.example
 .local-uploads/
+
+CLAUDE.md
+docs/
