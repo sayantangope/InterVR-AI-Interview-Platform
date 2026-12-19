@@ -10,7 +10,7 @@ const bodySchema = z.object({
     newEvents: z
         .array(
             z.object({
-                type: z.enum(["tab_hidden", "window_blur", "paste"]),
+                type: z.enum(["tab_hidden", "tab_visible", "window_blur", "window_focus", "paste"]),
                 timestamp: z.number().int().positive().max(8_640_000_000_000_000),
                 detail: z.string().max(200).optional(),
             }),
@@ -23,11 +23,15 @@ export async function POST(req: NextRequest) {
         const body = bodySchema.parse(await req.json().catch(() => null));
         const { userId } = await requireSessionOwner(body.sessionId);
 
+        // The client also logs the "came back" events; only the three that
+        // count against the candidate are stored.
+        const scoring = new Set(["tab_hidden", "window_blur", "paste"]);
+
         // Insert-only: no read-modify-write of a shared document (P17).
         const stored = await insertEvents(
             userId,
             body.sessionId,
-            body.newEvents.map((e) => ({
+            body.newEvents.filter((e) => scoring.has(e.type)).map((e) => ({
                 type: e.type,
                 payload: e.detail ? { detail: e.detail.slice(0, 40) } : undefined,
                 clientTs: new Date(e.timestamp),

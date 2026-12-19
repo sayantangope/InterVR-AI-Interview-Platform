@@ -52,6 +52,23 @@ test("browser-anti-cheat: stores validated events, ignores the client's totals, 
   assert.equal(await IntegrityEvent.countDocuments({}), 2);
 });
 
+test("browser-anti-cheat: a batch with the client's 'came back' events is accepted and only scoring events are stored", async () => {
+  const s = await seedSession("user_a");
+  const res = await browser({
+    sessionId: String(s._id),
+    newEvents: [
+      { type: "tab_hidden", timestamp: now },
+      { type: "tab_visible", timestamp: now + 1 },
+      { type: "window_blur", timestamp: now + 2 },
+      { type: "window_focus", timestamp: now + 3 },
+    ],
+  });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).stored, 2);
+  const stored = await IntegrityEvent.find({ sessionId: s._id }).lean();
+  assert.deepEqual(stored.map((e) => e.type).sort(), ["tab_hidden", "window_blur"]);
+});
+
 test("video-anti-cheat: re-checks thresholds server-side and persists only real flags (P13)", async () => {
   const s = await seedSession("user_a");
   const id = String(s._id);

@@ -329,21 +329,13 @@ export default function InterviewRoomPage() {
       if (newEvents.length === 0 || !session?.id) return;
 
       try {
-        await fetch("/api/browser-anti-cheat", {
+        const res = await fetch("/api/browser-anti-cheat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId: session.id,
-            newEvents,
-            summary: {
-              tabSwitchCount: browserAntiCheat.tabSwitchCount,
-              windowBlurCount: browserAntiCheat.windowBlurCount,
-              pasteCount: browserAntiCheat.pasteCount,
-              isFlagged: browserAntiCheat.isFlagged,
-            },
-          }),
+          body: JSON.stringify({ sessionId: session.id, newEvents }),
         });
-        lastFlushedEventIndexRef.current = allEvents.length;
+        // Only mark events as sent once the server stored them.
+        if (res.ok) lastFlushedEventIndexRef.current = allEvents.length;
       } catch (err) {
         console.error("[BrowserAntiCheat] Flush failed:", err);
       }
