@@ -19,7 +19,7 @@ export const POST = withRoute<{ id: string }>(
 
     if (result.enqueue) {
       try {
-        await enqueueJob({ type: "report.generate", userId, sessionId: params.id });
+        await enqueueJob({ type: "interview.completed", userId, sessionId: params.id });
       } catch (err) {
         log().error({ errorType: err instanceof Error ? err.name : "unknown" }, "could not queue the report job");
         await changeStatus(userId, params.id, ["grading"], "report_failed").catch(() => {});

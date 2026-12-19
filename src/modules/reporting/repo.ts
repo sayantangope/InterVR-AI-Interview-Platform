@@ -52,3 +52,19 @@ export function listReportsForSessions(userId: string, sessionIds: Types.ObjectI
 export function deleteAllForUser(userId: string) {
   return Report.deleteMany({ userId: assertUserId(userId) });
 }
+
+/** Claims the right to email this report: true for exactly one caller. */
+export async function claimEmail(userId: string, reportId: string): Promise<boolean> {
+  const res = await Report.updateOne(
+    { _id: toObjectId(reportId), userId: assertUserId(userId), emailedAt: null },
+    { $set: { emailedAt: new Date() } },
+  );
+  return res.modifiedCount === 1;
+}
+
+export async function releaseEmailClaim(userId: string, reportId: string): Promise<void> {
+  await Report.updateOne(
+    { _id: toObjectId(reportId), userId: assertUserId(userId) },
+    { $unset: { emailedAt: "" } },
+  );
+}

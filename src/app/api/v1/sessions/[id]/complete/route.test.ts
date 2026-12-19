@@ -168,36 +168,61 @@ test("a session that is not ready/live cannot be reported (409); unusable model 
   assert.equal(await IntegrityEvent.countDocuments({}), 0);
 });
 
-test("a retryable error with attempts left stays 'grading' for the queue to redeliver; the last attempt fails it", async () => {
-  const { generateReport } = await import("@/modules/reporting/service");
+const noSleep = (log: number[] = []) => async (ms: number) => void log.push(ms);
+
+test("a retryable error is retried 3 times (2 s, 4 s, 8 s), then the session is report_failed", async () => {
+  const { runReportPipeline } = await import("@/jobs/pipeline");
   const s = await answered();
   await generate({ sessionId: String(s._id) });
   queued = [];
-  llm.fail(Object.assign(new Error("quota"), { statusCode: 429 }));
-  await assert.rejects(generateReport("user_a", String(s._id), { attempt: 1, maxAttempts: 3 }));
-  assert.equal(await statusOf(s._id), "grading");
-  await assert.rejects(generateReport("user_a", String(s._id), { attempt: 3, maxAttempts: 3 }));
+  const { AiUnavailableError } = await import("@/lib/model-output");
+  llm.fail(new AiUnavailableError());
+  const waits: number[] = [];
+  const before = llm.calls();
+  await assert.rejects(runReportPipeline({ userId: "user_a", sessionId: String(s._id) }, noSleep(waits)));
+  assert.deepEqual(waits, [2000, 4000, 8000]);
+  assert.ok(llm.calls() - before >= 4, "the model was tried on every attempt");
   assert.equal(await statusOf(s._id), "report_failed");
 });
 
-test("running the job twice creates one report and one model call (P7)", async () => {
-  const { generateReport } = await import("@/modules/reporting/service");
+test("running the pipeline twice creates one report and one model call (P7)", async () => {
+  const { runReportPipeline } = await import("@/jobs/pipeline");
   const s = await answered();
   llm.respondWith(reportJson());
   await generate({ sessionId: String(s._id) });
   const before = llm.calls();
-  const ctx = { attempt: 1, maxAttempts: 1 };
-  await generateReport("user_a", String(s._id), ctx);
-  await generateReport("user_a", String(s._id), ctx);
+  const start = { userId: "user_a", sessionId: String(s._id) };
+  await runReportPipeline(start, noSleep());
+  await runReportPipeline(start, noSleep());
   assert.equal(await Report.countDocuments({ sessionId: s._id }), 1);
   assert.equal(llm.calls() - before, 1);
 });
 
+test("a retry after report_failed reuses the saved draft: no second model call", async () => {
+  const { runReportPipeline } = await import("@/jobs/pipeline");
+  const s = await answered();
+  llm.respondWith(reportJson());
+  await generate({ sessionId: String(s._id) });
+  queued = [];
+  const start = { userId: "user_a", sessionId: String(s._id) };
+  // Break only the save step: the draft is stored first.
+  await InterviewSession.collection.updateOne({ _id: s._id }, { $set: { "reportDraft.overallScore": 500 } });
+  await assert.rejects(runReportPipeline(start, noSleep()));
+  assert.equal(await statusOf(s._id), "report_failed");
+  const calls = llm.calls();
+  await InterviewSession.collection.updateOne({ _id: s._id }, { $set: { "reportDraft.overallScore": 70 } });
+  assert.equal((await generate({ sessionId: String(s._id) })).status, 202);
+  await runQueued();
+  assert.equal(llm.calls(), calls, "the draft is reused");
+  assert.equal((await reportFor(s._id))!.overallScore, 70);
+  assert.equal(await statusOf(s._id), "completed");
+});
+
 test("a job for a session that is not grading does nothing", async () => {
-  const { generateReport } = await import("@/modules/reporting/service");
+  const { runReportPipeline } = await import("@/jobs/pipeline");
   const s = await answered();
   const before = llm.calls();
-  await generateReport("user_a", String(s._id), { attempt: 1, maxAttempts: 1 });
+  await runReportPipeline({ userId: "user_a", sessionId: String(s._id) }, noSleep());
   assert.equal(llm.calls(), before);
   assert.equal(await statusOf(s._id), "live");
 });
@@ -253,7 +278,7 @@ test("GET status: owner sees grading then completed with the report id; others g
   const id = String(s._id);
   llm.respondWith(reportJson());
   await generate({ sessionId: id });
-  assert.deepEqual((await (await status(id)).json()).data, { status: "grading", reportId: null });
+  assert.deepEqual((await (await status(id)).json()).data, { status: "grading", reportId: null, step: null });
   await runQueued();
   const done = (await (await status(id)).json()).data;
   assert.equal(done.status, "completed");

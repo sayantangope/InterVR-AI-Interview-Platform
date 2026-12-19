@@ -1,7 +1,7 @@
 import { trusted } from "mongoose";
-import { InterviewSession, type SessionStatus } from "@/models";
+import { InterviewSession, type ReportStep, type SessionStatus } from "@/models";
 
-export type { SessionStatus };
+export type { ReportStep, SessionStatus };
 import { assertUserId, toObjectId } from "@/lib/ids";
 
 export interface GradingInput {
@@ -147,9 +147,43 @@ export async function claimForReport(
         { status: "grading", updatedAt: trusted({ $lt: staleBefore }) },
       ],
     },
-    { $set: { status: "grading", completedAt } },
+    { $set: { status: "grading", completedAt }, $unset: { reportStep: "" } },
   );
   return res.modifiedCount === 1;
+}
+
+export interface ReportDraft {
+  overallScore: number;
+  recommendation: "Strong Hire" | "Hire" | "Maybe" | "No Hire";
+  summary: string;
+  strengths: string[];
+  areasToImprove: string[];
+}
+
+/** Records which pipeline step is running (shown to the candidate). Only while 'grading'. */
+export async function setReportStep(userId: string, sessionId: string, step: ReportStep): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId), status: "grading" },
+    { $set: { reportStep: step } },
+  );
+  return res.modifiedCount === 1;
+}
+
+/** Stores the LLM's report on the session. Only while 'grading'; a second write is a no-op. */
+export async function setReportDraft(userId: string, sessionId: string, draft: ReportDraft): Promise<boolean> {
+  const res = await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId), status: "grading", reportDraft: trusted({ $exists: false }) },
+    { $set: { reportDraft: draft } },
+    { runValidators: true },
+  );
+  return res.modifiedCount === 1;
+}
+
+export async function clearReportDraft(userId: string, sessionId: string): Promise<void> {
+  await InterviewSession.updateOne(
+    { _id: toObjectId(sessionId), userId: assertUserId(userId) },
+    { $unset: { reportDraft: "" } },
+  );
 }
 
 /** Store generated questions; only valid while the session is 'generating'. */

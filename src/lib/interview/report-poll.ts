@@ -3,10 +3,14 @@ import { api } from "@/lib/api-client";
 export interface ReportStatus {
   status: string;
   reportId: string | null;
+  /** Which pipeline step is running ("scoring", "integrity", "writing", "saving"), if known. */
+  step?: string | null;
 }
 
 interface PollOptions {
   signal?: AbortSignal;
+  /** Called whenever the server reports a different pipeline step. */
+  onProgress?: (step: string) => void;
   intervalMs?: number;
   timeoutMs?: number;
   fetchStatus?: (sessionId: string) => Promise<ReportStatus>;
@@ -30,6 +34,7 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 export async function waitForReport(sessionId: string, opts: PollOptions = {}): Promise<string> {
   const {
     signal,
+    onProgress,
     intervalMs = 3000,
     timeoutMs = 180_000,
     fetchStatus = (id) => api<ReportStatus>(`/sessions/${id}/status`, { signal }),
@@ -37,11 +42,13 @@ export async function waitForReport(sessionId: string, opts: PollOptions = {}): 
   } = opts;
   let waited = 0;
   let transient = 0;
+  let lastStep: string | null = null;
   for (;;) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     try {
       const s = await fetchStatus(sessionId);
       transient = 0;
+      if (s.step && s.step !== lastStep) onProgress?.((lastStep = s.step));
       if (s.status === "completed" && s.reportId) return s.reportId;
       if (s.status === "report_failed") throw new Error("We couldn't generate your report. Please try again.");
       if (s.status === "abandoned") throw new Error("This interview was abandoned.");

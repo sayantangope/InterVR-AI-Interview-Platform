@@ -75,6 +75,8 @@ export interface MachineState {
   cumulativeScore: number;
   reportId: string | null;
   reportError: string;
+  /** Report pipeline step reported by the server while the report generates. */
+  reportStep: string;
   error: string;
   codeAnalysis: CodeAnalysis | null;
   isAnalyzingCode: boolean;
@@ -97,6 +99,7 @@ export const initialState: MachineState = {
   cumulativeScore: 0,
   reportId: null,
   reportError: "",
+  reportStep: "",
   error: "",
   codeAnalysis: null,
   isAnalyzingCode: false,
@@ -120,6 +123,7 @@ export type MachineEvent =
   | { type: "GRADED"; grading: GradingResult }
   | { type: "ANSWER_FAILED"; message: string }
   | { type: "REPORT_REQUESTED" }
+  | { type: "REPORT_PROGRESS"; step: string }
   | { type: "REPORT_READY"; reportId: string }
   | { type: "REPORT_FAILED"; message: string }
   | { type: "CODE_ANALYSIS_STARTED" }
@@ -332,7 +336,10 @@ export function reducer(state: MachineState, event: MachineEvent): MachineState 
         : state;
 
     case "REPORT_REQUESTED":
-      return phase === "completing" ? { ...state, reportError: "" } : state;
+      return phase === "completing" ? { ...state, reportError: "", reportStep: "" } : state;
+
+    case "REPORT_PROGRESS":
+      return phase === "completing" ? { ...state, reportStep: event.step } : state;
 
     case "REPORT_READY":
       return phase === "completing" ? { ...state, phase: "done", reportId: event.reportId } : state;

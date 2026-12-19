@@ -232,3 +232,12 @@ test("legacy phase names, mood, timer and active set stay what the old page used
     assert.equal(isActive(phase), active, phase);
   }
 });
+
+test("report progress is recorded while completing and cleared when a retry starts", () => {
+  let s = at("completing");
+  s = run([{ type: "REPORT_PROGRESS", step: "writing" }], s);
+  assert.equal(s.reportStep, "writing");
+  s = run([{ type: "REPORT_REQUESTED" }], s);
+  assert.equal(s.reportStep, "");
+  assert.equal(run([{ type: "REPORT_PROGRESS", step: "saving" }], at("asking")).reportStep, "");
+});

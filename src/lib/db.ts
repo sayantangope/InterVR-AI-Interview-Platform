@@ -19,10 +19,10 @@ const cache: Cache = (globalCache.__mongooseCache ??= { conn: null, promise: nul
 
 export async function connectDb(): Promise<typeof mongoose> {
   if (cache.conn) return cache.conn;
-  const { MONGODB_URI: uri, MONGODB_DB: dbName } = getEnv();
+  const { MONGODB_URI: uri, MONGODB_DB: dbName, MONGODB_MAX_POOL_SIZE: maxPoolSize } = getEnv();
   cache.promise ??= mongoose.connect(uri, {
     dbName,
-    maxPoolSize: 10,
+    maxPoolSize,
     serverSelectionTimeoutMS: 10_000,
   });
   try {

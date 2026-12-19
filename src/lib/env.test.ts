@@ -72,3 +72,21 @@ test("RATE_LIMIT_ENABLED=true requires both Upstash variables", () => {
     /UPSTASH_REDIS_REST_TOKEN/,
   );
 });
+
+test("worker runtime does not need Clerk keys; the web app does", () => {
+  const worker = { MONGODB_URI: base.MONGODB_URI, APP_RUNTIME: "worker" };
+  assert.equal(parseEnv(worker).APP_RUNTIME, "worker");
+  assert.throws(
+    () => parseEnv({ MONGODB_URI: base.MONGODB_URI }),
+    (err) => err instanceof EnvError && err.variables.includes("CLERK_SECRET_KEY (missing)"),
+  );
+});
+
+test("EMAIL_DRIVER defaults to console and ses needs SES_FROM_EMAIL", () => {
+  assert.equal(parseEnv(base).EMAIL_DRIVER, "console");
+  assert.throws(
+    () => parseEnv({ ...base, EMAIL_DRIVER: "ses" }),
+    (err) => err instanceof EnvError && err.variables.includes("SES_FROM_EMAIL (missing)"),
+  );
+  assert.equal(parseEnv({ ...base, EMAIL_DRIVER: "ses", SES_FROM_EMAIL: "a@b.co" }).SES_FROM_EMAIL, "a@b.co");
+});

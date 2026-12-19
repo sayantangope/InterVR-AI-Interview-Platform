@@ -1,18 +1,10 @@
 import "server-only";
 import { SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
 import { after } from "next/server";
-import { z } from "zod";
 import { getEnv } from "./env";
+import { jobSchema, type Job } from "./job-schema";
 
-/** Jobs carry ids only: handlers reload everything from the database. */
-export const jobSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("report.generate"),
-    userId: z.string().min(1).max(128),
-    sessionId: z.string().regex(/^[a-f0-9]{24}$/),
-  }),
-]);
-export type Job = z.infer<typeof jobSchema>;
+export { jobSchema, type Job } from "./job-schema";
 
 export interface JobContext {
   attempt: number;
