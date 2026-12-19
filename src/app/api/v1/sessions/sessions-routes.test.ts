@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
-import { InterviewSession, Report } from "@/models";
+import { InterviewSession, Profile, Report, UsageLedger } from "@/models";
 import { addAttempt, createSession, setGrading, setQuestions, transitionStatus } from "@/modules/interview-session/repo";
 import { getRequest, idParams, noParams } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
@@ -94,4 +94,77 @@ test("GET /sessions/[id] tells the room where to resume and links the finished r
 
   const report = await Report.create({ sessionId: s._id, userId: "user_a", overallScore: 70, recommendation: "Hire", summary: "ok" });
   assert.equal((await (await GET(req, ctx(id))).json()).data.session.reportId, String(report._id));
+});
+
+test("POST /sessions: the 4th interview of the month is a 429 quota_exceeded and creates nothing", async () => {
+  const { POST } = await import("./route");
+  for (let i = 0; i < 3; i++) {
+    const created = await POST(post(body), noParams);
+    assert.equal(created.status, 201);
+    // Finished interviews no longer count as open, so only the monthly quota can stop the next one.
+    await InterviewSession.updateMany({}, { $set: { status: "completed" } });
+  }
+  const res = await POST(post(body), noParams);
+  assert.equal(res.status, 429);
+  const { error } = await res.json();
+  assert.equal(error.code, "quota_exceeded");
+  assert.match(error.message, /all 3 interviews.*resets on/);
+  assert.equal(error.retryable, false);
+  assert.equal(await InterviewSession.countDocuments({}), 3);
+  assert.equal(await UsageLedger.countDocuments({ kind: "interview" }), 3);
+
+  env.signInAs("user_b"); // someone else's quota is untouched
+  assert.equal((await POST(post(body), noParams)).status, 201);
+});
+
+test("POST /sessions: a pro plan has no monthly cap, and the server reads the plan from the database", async () => {
+  const { POST } = await import("./route");
+  await Profile.create({ userId: "user_a", plan: "pro" });
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await POST(post(body), noParams)).status, 201);
+    await InterviewSession.updateMany({}, { $set: { status: "completed" } });
+  }
+  // A client cannot claim a plan.
+  assert.equal((await POST(post({ ...body, plan: "pro" }), noParams)).status, 400);
+});
+
+test("POST /sessions: a failed insert gives the interview back", async (t) => {
+  const { POST } = await import("./route");
+  t.mock.method(InterviewSession, "create", async () => {
+    throw new Error("db down");
+  });
+  assert.equal((await POST(post(body), noParams)).status, 500);
+  assert.equal(await UsageLedger.countDocuments({ kind: "interview" }), 0);
+});
+
+test("POST /sessions: with RATE_LIMIT_ENABLED a 4th open interview is a retryable 429 too_many_sessions", async () => {
+  Object.assign(process.env, {
+    RATE_LIMIT_ENABLED: "true",
+    UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
+    UPSTASH_REDIS_REST_TOKEN: "token",
+  });
+  try {
+    const { POST } = await import("./route");
+    await Profile.create({ userId: "user_a", plan: "pro" }); // no monthly cap: only the open-session cap applies
+    for (let i = 0; i < 3; i++) assert.equal((await POST(post(body), noParams)).status, 201);
+    const res = await POST(post(body), noParams);
+    assert.equal(res.status, 429);
+    const { error } = await res.json();
+    assert.equal(error.code, "too_many_sessions");
+    assert.equal(error.retryable, true);
+    assert.equal(await InterviewSession.countDocuments({}), 3);
+    assert.equal(await UsageLedger.countDocuments({ kind: "interview" }), 3, "a refused request is not charged");
+
+    // One finishes: there is room again.
+    await InterviewSession.updateOne({}, { $set: { status: "completed" } });
+    assert.equal((await POST(post(body), noParams)).status, 201);
+  } finally {
+    for (const k of ["RATE_LIMIT_ENABLED", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"]) delete process.env[k];
+  }
+});
+
+test("POST /sessions: without the flag the open-session cap is not applied", async () => {
+  const { POST } = await import("./route");
+  await Profile.create({ userId: "user_a", plan: "pro" });
+  for (let i = 0; i < 4; i++) assert.equal((await POST(post(body), noParams)).status, 201);
 });

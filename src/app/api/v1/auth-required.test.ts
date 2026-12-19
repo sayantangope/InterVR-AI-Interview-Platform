@@ -40,6 +40,11 @@ test("stt, tts (session and session-less), integrity-events, complete and parse 
   assert.equal((await parse.POST(jsonRequest("/x", {}), idParams(SESSION))).status, 401);
 });
 
+test("me/usage answers 401 signed out", async () => {
+  const { GET } = await import("./me/usage/route");
+  assert.equal((await GET(getRequest("/api/v1/me/usage"), noParams)).status, 401);
+});
+
 test("a 401 uses the PRD error envelope", async () => {
   const { GET } = await import("./me/profile/route");
   const res = await GET(getRequest("/api/v1/me/profile"), noParams);

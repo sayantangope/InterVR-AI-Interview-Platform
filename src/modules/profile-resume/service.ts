@@ -8,7 +8,7 @@ import { connectDb } from "@/lib/db";
 import { getEnv } from "@/lib/env";
 import { AppError, badRequest, notFound, payloadTooLarge, unsupportedType } from "@/lib/errors";
 import { getStorage, isResumeKeyOwnedBy, newResumeKey } from "@/lib/storage";
-import { recordLlmUsage } from "../billing/service";
+import { asPlan, recordLlmUsage, type Plan } from "../billing/service";
 import { fieldsFromClerkUser, fieldsFromWebhookUser } from "./clerk-profile";
 import { makeGetOrCreateProfile } from "./get-or-create";
 import {
@@ -39,6 +39,12 @@ const create = makeGetOrCreateProfile({
 export async function getOrCreateProfile(userId: string) {
   await connectDb();
   return create(userId);
+}
+
+/** The user's plan, read from the database. A missing profile or unknown value means free. */
+export async function getPlan(userId: string): Promise<Plan> {
+  await connectDb();
+  return asPlan((await getProfile(userId))?.plan);
 }
 
 /** The profile plus its latest resume, in the shape the UI reads. */

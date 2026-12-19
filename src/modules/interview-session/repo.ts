@@ -59,9 +59,10 @@ export interface NewSessionInput {
   jdText?: string;
 }
 
-/** The server always starts a session as 'pending' with no questions. */
-export function createSession(userId: string, input: NewSessionInput) {
+/** The server always starts a session as 'pending' with no questions. `id` lets the caller reserve quota against it first. */
+export function createSession(userId: string, input: NewSessionInput, id?: string) {
   return InterviewSession.create({
+    ...(id ? { _id: toObjectId(id) } : {}),
     userId: assertUserId(userId),
     topic: input.topic,
     difficulty: input.difficulty,
@@ -79,6 +80,18 @@ export function getSession(userId: string, sessionId: string) {
     _id: toObjectId(sessionId),
     userId: assertUserId(userId),
   }).lean();
+}
+
+/** Statuses in which an interview is still open (not finished, failed or abandoned). */
+const OPEN_STATUSES: SessionStatus[] = ["pending", "generating", "ready", "live"];
+
+/** How many of the user's interviews are open and were touched since `touchedSince` (older ones count as abandoned). */
+export function countOpenSessions(userId: string, touchedSince: Date): Promise<number> {
+  return InterviewSession.countDocuments({
+    userId: assertUserId(userId),
+    status: trusted({ $in: OPEN_STATUSES }),
+    updatedAt: trusted({ $gte: touchedSince }),
+  });
 }
 
 export function listSessions(userId: string, limit = 50) {

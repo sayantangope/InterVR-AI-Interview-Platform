@@ -6,6 +6,7 @@ import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import {
   addAttempt,
   claimForReport,
+  countOpenSessions,
   createSession,
   getSession,
   setCodeAnalysis,
@@ -160,4 +161,27 @@ test("claimForReport: report_failed may retry; completed, pending and other owne
   const mine = await readySession(U1);
   assert.equal(await claimForReport(U2, mine, new Date()), false);
   assert.equal(await statusOf(mine), "ready");
+});
+
+test("countOpenSessions counts only this user's open, recently touched interviews", async () => {
+  const since = new Date(Date.now() - 2 * 3_600_000);
+  const open = await createSession(U1, input); // pending
+  const live = await createSession(U1, input);
+  await transitionStatus(U1, String(live._id), ["pending"], "live");
+  const done = await createSession(U1, input);
+  await InterviewSession.updateOne({ _id: done._id }, { $set: { status: "completed" } });
+  const failed = await createSession(U1, input);
+  await InterviewSession.updateOne({ _id: failed._id }, { $set: { status: "failed" } });
+  const stale = await createSession(U1, input);
+  await InterviewSession.collection.updateOne({ _id: stale._id }, { $set: { updatedAt: new Date(since.getTime() - 60_000) } });
+  await createSession(U2, input);
+
+  assert.equal(await countOpenSessions(U1, since), 2);
+  assert.equal(await countOpenSessions(U2, since), 1);
+  assert.ok(open && live);
+});
+
+test("createSession can use a pre-made id", async () => {
+  const id = String(new Types.ObjectId());
+  assert.equal(String((await createSession(U1, input, id))._id), id);
 });
