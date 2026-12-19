@@ -112,14 +112,14 @@ export class GeminiProvider implements LLMProvider {
 
 let cached: LLMProvider | undefined;
 
-/** The provider for this process, chosen by AI_PROVIDER (default: gemini). */
+/** The provider for this process, chosen by LLM_PROVIDER (default: gemini). */
 export function getLLMProvider(): LLMProvider {
   if (cached) return cached;
-  const name = process.env.AI_PROVIDER || "gemini";
+  const name = process.env.LLM_PROVIDER || "gemini";
   switch (name) {
     case "gemini":
       return (cached = new GeminiProvider());
     default:
-      throw new Error(`Unknown AI_PROVIDER "${name}".`);
+      throw new Error(`Unknown LLM_PROVIDER "${name}".`);
   }
 }

@@ -81,8 +81,8 @@ test("provider errors such as a 429 pass through untouched so routes can map the
 
 test("getLLMProvider rejects an unknown provider and defaults to gemini", async () => {
   const { getLLMProvider } = await import("./providers");
-  process.env.AI_PROVIDER = "not-a-provider";
-  assert.throws(() => getLLMProvider(), /Unknown AI_PROVIDER/);
-  delete process.env.AI_PROVIDER;
+  process.env.LLM_PROVIDER = "not-a-provider";
+  assert.throws(() => getLLMProvider(), /Unknown LLM_PROVIDER/);
+  delete process.env.LLM_PROVIDER;
   assert.equal(getLLMProvider().name, "gemini");
 });
