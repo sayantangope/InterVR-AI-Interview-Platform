@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { preloadInterviewer } from "@/lib/interviewer/preload";
@@ -27,7 +27,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  CardFooter,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -333,7 +332,7 @@ export default function DashboardPage() {
         });
         if (mounted) setMicStatus("ready");
         audioStream.getTracks().forEach((track) => track.stop());
-      } catch (err) {
+      } catch {
         if (mounted) setMicStatus("error");
       }
 
@@ -343,7 +342,7 @@ export default function DashboardPage() {
         });
         if (mounted) setCamStatus("ready");
         videoStream.getTracks().forEach((track) => track.stop());
-      } catch (err) {
+      } catch {
         if (mounted) setCamStatus("error");
       }
 

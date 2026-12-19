@@ -18,7 +18,7 @@ import toast from "react-hot-toast";
 
 export default function AnalyticsGrid() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [userData, setUserData] = useState<any>(null);
   const [stats, setStats] = useState({
     confidenceScore: 0,

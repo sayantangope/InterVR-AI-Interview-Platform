@@ -11,7 +11,6 @@ import {
   CheckCircle2,
   Loader2,
   GraduationCap,
-  MapPin,
   User as UserIcon,
   FileText,
 } from "lucide-react";

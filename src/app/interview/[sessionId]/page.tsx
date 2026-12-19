@@ -92,7 +92,7 @@ export default function InterviewRoomPage() {
   const [answeredCount, setAnsweredCount] = useState(0);
   const [cumulativeScore, setCumulativeScore] = useState(0);
   const [error, setError] = useState("");
-  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [, setAudioPlaying] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
   const [answerError, setAnswerError] = useState("");
   const [processingLabel, setProcessingLabel] = useState("");
@@ -107,7 +107,6 @@ export default function InterviewRoomPage() {
   const [violationCount, setViolationCount] = useState(0);
   const [showViolationOverlay, setShowViolationOverlay] = useState(false);
   const [isInterviewTerminated, setIsInterviewTerminated] = useState(false);
-  const [phaseBeforeViolation, setPhaseBeforeViolation] = useState<InterviewPhase | null>(null);
   const MAX_VIOLATIONS = 1; // Terminates immediately on 1st violation
 
   // ── Code Sandbox State ──────────────────────────────────────────────────
@@ -115,7 +114,7 @@ export default function InterviewRoomPage() {
   const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
   const [codeCounterQuestion, setCodeCounterQuestion] = useState("");
   const [isCodeCounterActive, setIsCodeCounterActive] = useState(false);
-  const [submittedCode, setSubmittedCode] = useState("");
+  const [, setSubmittedCode] = useState("");
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const antiCheatVideoRef = useRef<HTMLVideoElement>(null);
@@ -140,7 +139,7 @@ export default function InterviewRoomPage() {
 
   // ── Video Anti-Cheat ───────────────────────────────────────────────────────
   const [webcamEnabled, setWebcamEnabled] = useState(false);
-  const [webcamError, setWebcamError] = useState("");
+  const [, setWebcamError] = useState("");
 
   const antiCheatStatus = useVideoAntiCheat(
     antiCheatVideoRef,
@@ -188,13 +187,6 @@ export default function InterviewRoomPage() {
     }
   }, []);
 
-  const exitFullscreen = useCallback(async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-    } catch (err) {
-      console.warn("[Fullscreen] Could not exit fullscreen:", err);
-    }
-  }, []);
 
   const isFullscreen = useCallback(() => {
     return !!(
@@ -423,7 +415,7 @@ export default function InterviewRoomPage() {
       if (osc) {
         try {
           osc.stop();
-        } catch (e) { }
+        } catch { }
       }
       if (audioCtx) {
         audioCtx.close();
@@ -500,7 +492,7 @@ export default function InterviewRoomPage() {
       if (osc) {
         try {
           osc.stop();
-        } catch (e) { }
+        } catch { }
       }
       if (audioCtx) {
         audioCtx.close();

@@ -92,10 +92,8 @@ export function extractYawPitchRoll(matrix: { data: number[] }): {
   const r00 = m[0];
   const r10 = m[1];
   const r20 = m[2];
-  const r01 = m[4];
   const r11 = m[5];
   const r21 = m[6];
-  const r02 = m[8];
   const r12 = m[9];
   const r22 = m[10];
 
@@ -179,15 +177,6 @@ export function computeIrisRatio(
  *   Right eye right corner (263), Left mouth corner (61),
  *   Right mouth corner (291)
  */
-const MODEL_POINTS_3D = [
-  [0.0, 0.0, 0.0], // Nose tip
-  [0.0, -330.0, -65.0], // Chin
-  [-225.0, 170.0, -135.0], // Left eye left corner
-  [225.0, 170.0, -135.0], // Right eye right corner
-  [-150.0, -150.0, -125.0], // Left mouth corner
-  [150.0, -150.0, -125.0], // Right mouth corner
-] as const;
-
 const LANDMARK_INDICES_FOR_POSE = [1, 152, 33, 263, 61, 291];
 
 export function estimateHeadPoseFromLandmarks(
@@ -206,8 +195,6 @@ export function estimateHeadPoseFromLandmarks(
   const chin = points2D[1];
   const leftEye = points2D[2];
   const rightEye = points2D[3];
-  const leftMouth = points2D[4];
-  const rightMouth = points2D[5];
 
   // ── Yaw (left/right head turn) ──
   // Compare the distance from nose to left eye vs nose to right eye.
@@ -406,7 +393,7 @@ export function useVideoAntiCheat(
           isReady: true,
         });
       }
-    } catch (error) {
+    } catch {
       // Silently continue — transient frame errors are normal
     }
 

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
     Trophy, TrendingUp, TrendingDown, Star, Clock,
     MessageSquare, ChevronDown, ChevronUp, Loader2, ArrowLeft,
-    ShieldCheck, ShieldAlert, Eye
+    ShieldCheck, ShieldAlert
 } from "lucide-react";
 
 export default function ReportPage() {

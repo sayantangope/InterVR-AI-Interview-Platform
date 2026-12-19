@@ -74,7 +74,6 @@ function getMonacoLang(lang: string): string {
 
 export default function CodeSandbox({
     language: initialLanguage,
-    questionContext,
     onCodeSubmit,
     isAnalyzing,
     analysisResult,
