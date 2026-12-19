@@ -46,3 +46,22 @@ test("createSessionSchema accepts only known options and rejects server-owned fi
   assert.equal(questionCountFor("Medium (30m)"), 10);
   assert.equal(questionCountFor("Long (45m)"), 15);
 });
+
+test("toClientSession tells the room where to resume without sending any grade or answer", () => {
+  const out = toClientSession(
+    {
+      _id: "abc", topic: "React", difficulty: "Medium", duration: "Short (15m)", tone: "Casual",
+      interviewer: "male", status: "live",
+      questions: [
+        { position: 0, text: "A?", attempts: [{ transcript: "PRIVATE-ANSWER", grading: { overall: 8, feedback: "PRIVATE-FEEDBACK" } }] },
+        { position: 1, text: "B?", attempts: [] },
+      ] as never,
+    },
+    "report1",
+  );
+  assert.deepEqual(out.progress, { nextIndex: 1, answeredCount: 1, scoreSum: 80 });
+  assert.equal(out.reportId, "report1");
+  const json = JSON.stringify(out);
+  assert.ok(!json.includes("PRIVATE"));
+  assert.equal(toClientSession({ _id: "x", topic: "T", difficulty: "d", duration: "d", tone: "t", interviewer: "male", status: "ready", questions: [] }).reportId, null);
+});

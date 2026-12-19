@@ -7,6 +7,7 @@ import { preloadInterviewer } from "@/lib/interviewer/preload";
 import { normalizeInterviewer, type InterviewerId } from "@/lib/interviewer/profiles";
 import AnswerFeedback from "@/components/interviewer/AnswerFeedback";
 import { parseGradingResult, type GradingResult } from "@/lib/interview/grading";
+import { normalizeStatus } from "@/lib/interview/status";
 import { useAnswerRecording } from "@/hooks/useAnswerRecording";
 import { useInterviewerSpeech, createSpeechFrame, type InterviewerMood } from "@/hooks/useInterviewerSpeech";
 import {
@@ -60,6 +61,9 @@ interface InterviewSession {
   difficulty: string;
   duration: string;
   interviewer?: InterviewerId;
+  status?: string;
+  reportId?: string | null;
+  progress?: { nextIndex: number; answeredCount: number; scoreSum: number };
 }
 
 type FullscreenElement = HTMLElement & {
@@ -102,6 +106,7 @@ export default function InterviewRoomPage() {
   const submittingRef = useRef(false);
   const advancingRef = useRef(false);
   const answerAbortRef = useRef<AbortController | null>(null);
+  const generateReportRef = useRef<() => Promise<void>>(async () => {});
 
   // ── Fullscreen / Integrity Lock ────────────────────────────────────────────
   const [violationCount, setViolationCount] = useState(0);
@@ -257,7 +262,35 @@ export default function InterviewRoomPage() {
 
       setSession(sess);
       setQuestions(sess.questions);
-      setCurrentQuestion(sess.questions[0]);
+
+      // Resume: pick up after the last answered question, or go straight to
+      // the report if the interview is already over.
+      const status = normalizeStatus(sess.status);
+      const progress = sess.progress ?? { nextIndex: 0, answeredCount: 0, scoreSum: 0 };
+      setAnsweredCount(progress.answeredCount);
+      setCumulativeScore(progress.scoreSum);
+
+      if (status === "abandoned") {
+        setError("This interview was abandoned and can no longer be continued. Start a new one from your dashboard.");
+        setPhase("error");
+        return;
+      }
+      if (status === "completed" && sess.reportId) {
+        setReportId(sess.reportId);
+        setPhase("completed");
+        return;
+      }
+      const allAnswered = progress.nextIndex >= sess.questions.length;
+      if (status === "grading" || status === "report_failed" || status === "completed" || (status === "live" && allAnswered)) {
+        // The report route is idempotent: it returns the existing report or retries.
+        setCurrentQIndex(Math.min(progress.nextIndex, sess.questions.length - 1));
+        setPhase("completed");
+        void generateReportRef.current();
+        return;
+      }
+      const resumeAt = Math.min(progress.nextIndex, sess.questions.length - 1);
+      setCurrentQIndex(resumeAt);
+      setCurrentQuestion(sess.questions[resumeAt]);
       setPhase("ready");
 
       // Start the webcam for anti-cheat
@@ -597,13 +630,13 @@ export default function InterviewRoomPage() {
     // Preload voices (some browsers load them lazily)
     window.speechSynthesis?.getVoices();
 
-    const q = questions[0];
+    const q = questions[currentQIndex];
     if (!q) return;
     setPhase("speaking");
     setCurrentQuestion(q);
-    await speak(`Question 1: ${q.question}`);
+    await speak(`Question ${currentQIndex + 1}: ${q.question}`);
     setPhase("listening");
-  }, [questions, speak, enterFullscreen, avatarStatus]);
+  }, [questions, currentQIndex, speak, enterFullscreen, avatarStatus]);
 
   // ── Recording + live transcription ──────────────────────────────────────
   const startRecording = async () => {
@@ -762,6 +795,8 @@ export default function InterviewRoomPage() {
     }
   };
 
+  generateReportRef.current = generateReport;
+
   // ── Code Sandbox Handler ──────────────────────────────────────────────────
   const handleCodeSubmit = async (code: string, language: string) => {
     setIsAnalyzingCode(true);
@@ -844,6 +879,11 @@ export default function InterviewRoomPage() {
       <p className="text-muted-foreground text-sm">
         {questions.length} questions prepared. The AI interviewer will speak each question aloud.
       </p>
+      {currentQIndex > 0 && (
+        <p className="text-primary text-sm font-semibold">
+          Continuing where you left off: question {currentQIndex + 1} of {questions.length}.
+        </p>
+      )}
       <div className="flex items-center gap-2 px-4 py-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-500 text-sm">
         <ShieldAlert className="w-4 h-4 shrink-0" />
         <span>
