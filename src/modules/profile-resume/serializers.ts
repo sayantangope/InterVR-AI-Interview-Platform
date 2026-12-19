@@ -5,7 +5,7 @@ type ProfileLike = Pick<
   "fullName" | "institutionName" | "yearOfStudy" | "cgpa" | "country" | "state" | "techStack" | "onboardingCompleted"
 > & { name?: string | null; email?: string | null; imageUrl?: string | null };
 
-type ResumeLike = Pick<ResumeDoc, "status"> & { parsed?: unknown };
+type ResumeLike = Pick<ResumeDoc, "status"> & { _id?: unknown; parsed?: unknown };
 
 /**
  * Profile in the snake_case shape the UI already renders. Storage keys and
@@ -24,6 +24,7 @@ export function toClientProfile(profile: ProfileLike, resume: ResumeLike | null)
     tech_stack: profile.techStack ?? "",
     onboarding_completed: Boolean(profile.onboardingCompleted),
     has_resume: resume !== null,
+    resume_id: resume?._id ? String(resume._id) : null,
     resume_status: resume?.status ?? null,
     processed_resume: resume?.status === "ready" ? (resume.parsed ?? null) : null,
   };

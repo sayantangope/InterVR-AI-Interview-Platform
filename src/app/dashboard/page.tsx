@@ -386,6 +386,26 @@ export default function DashboardPage() {
   const userRole = userData?.tech_stack || "Candidate";
   const userInitial = userData?.full_name?.charAt(0) || "G";
   const hasResume = !!userData?.processed_resume;
+  const [isRetryingParse, setIsRetryingParse] = useState(false);
+  const retryResumeParsing = async () => {
+    if (!userData?.resume_id) return;
+    setIsRetryingParse(true);
+    try {
+      const res = await fetch("/api/process-resume", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resumeId: userData.resume_id }),
+      });
+      if (!res.ok) throw new Error("parse failed");
+      const profile = await fetch("/api/me/profile");
+      if (profile.ok) setUserData((await profile.json()).profile);
+      toast.success("Resume parsed.");
+    } catch {
+      toast.error("Could not parse your resume. Please try again.");
+    } finally {
+      setIsRetryingParse(false);
+    }
+  };
   const userAvatar = userData?.avatar_url;
 
   return (
@@ -486,7 +506,7 @@ export default function DashboardPage() {
                   className={`flex items-center gap-1.5 px-3 py-1 font-medium ${hasResume ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20" : "bg-destructive/10 text-destructive border-destructive/20"}`}
                 >
                   <FileText className="w-3 h-3" /> Resume:{" "}
-                  {hasResume ? "Attached" : "Missing"}
+                  {hasResume ? "Attached" : userData?.has_resume ? "Not parsed" : "Missing"}
                 </Badge>
               </div>
             </CardHeader>
@@ -775,6 +795,19 @@ export default function DashboardPage() {
                       <p className="text-[10px] text-muted-foreground mt-3 font-medium leading-tight">
                         AI will tailor questions based on your background.
                       </p>
+                    </>
+                  ) : userData?.has_resume ? (
+                    <>
+                      <div className="text-2xl font-black text-destructive">
+                        {userData.resume_status === "processing" ? "Parsing…" : "Not Parsed"}
+                      </div>
+                      <button
+                        onClick={retryResumeParsing}
+                        disabled={isRetryingParse}
+                        className="text-xs font-bold text-primary mt-3 hover:text-primary/80 transition-colors disabled:opacity-50"
+                      >
+                        {isRetryingParse ? "Parsing your resume…" : "Retry parsing →"}
+                      </button>
                     </>
                   ) : (
                     <>

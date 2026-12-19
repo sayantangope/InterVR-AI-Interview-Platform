@@ -14,9 +14,30 @@ function stub(specifier: string, exports: Record<string, unknown>) {
  */
 export function mockRouteEnv() {
   const state = { userId: null as string | null };
+  const clerk = {
+    passwordEnabled: false,
+    passwordOk: true,
+    reject: null as unknown,
+    updates: [] as { userId: string; params: Record<string, unknown> }[],
+    verifyCalls: 0,
+  };
   stub("server-only", { default: {} });
   stub("@clerk/nextjs/server", {
     auth: async () => ({ userId: state.userId }),
+    clerkClient: async () => ({
+      users: {
+        getUser: async () => ({ username: null, passwordEnabled: clerk.passwordEnabled }),
+        verifyPassword: async () => {
+          clerk.verifyCalls++;
+          return { verified: clerk.passwordOk };
+        },
+        updateUser: async (userId: string, params: Record<string, unknown>) => {
+          if (clerk.reject) throw clerk.reject;
+          clerk.updates.push({ userId, params });
+          return { username: (params.username as string) ?? null, passwordEnabled: Boolean(params.password) || clerk.passwordEnabled };
+        },
+      },
+    }),
     currentUser: async () =>
       state.userId
         ? {
@@ -30,11 +51,15 @@ export function mockRouteEnv() {
           }
         : null,
   });
+  stub("@clerk/nextjs/errors", {
+    isClerkAPIResponseError: (e: unknown) => Boolean((e as { clerkError?: boolean })?.clerkError),
+  });
   stub("@/lib/db", { connectDb: async () => mongoose });
   return {
     signInAs(userId: string | null) {
       state.userId = userId;
     },
+    clerk,
   };
 }
 
