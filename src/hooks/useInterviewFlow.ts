@@ -1,0 +1,238 @@
+"use client";
+
+import { useCallback, useEffect, useRef } from "react";
+import { parseGradingResult } from "@/lib/interview/grading";
+import { isActive, nextStep, resolveResume, type ApiSession } from "@/lib/interview/machine";
+import type { useAnswerRecording } from "@/hooks/useAnswerRecording";
+import type { InterviewMachine } from "@/hooks/useInterviewMachine";
+
+export interface FlowDeps {
+  sessionId: string;
+  machine: InterviewMachine;
+  recording: ReturnType<typeof useAnswerRecording>;
+  speak: (text: string) => Promise<void>;
+  enterFullscreen: () => Promise<void>;
+  /** Sends unsent browser-activity events; resolves before the report is requested. */
+  flushPendingEvents: () => Promise<void>;
+  startWebcam: () => Promise<void>;
+  /** False while the 3D interviewer is still preparing. */
+  canStart: boolean;
+}
+
+/**
+ * The room's async flows (load, speak, record, STT, grade, report, code review).
+ * Each one dispatches machine events; state transitions live in the reducer.
+ */
+export function useInterviewFlow(deps: FlowDeps) {
+  const { send } = deps.machine;
+  const { sessionId } = deps;
+  const depsRef = useRef(deps);
+  useEffect(() => {
+    depsRef.current = deps;
+  });
+  const lastAnswerRef = useRef<{ audio: Blob; transcript: string } | null>(null);
+  const submittingRef = useRef(false);
+  const advancingRef = useRef(false);
+  const answerAbortRef = useRef<AbortController | null>(null);
+
+  // ── Report ──────────────────────────────────────────────────────────────────
+  const generateReport = useCallback(async () => {
+    send({ type: "REPORT_REQUESTED" });
+    try {
+      // The server builds the integrity summary from stored events, not from the client.
+      await depsRef.current.flushPendingEvents();
+
+      const res = await fetch("/api/interview/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(60_000),
+        body: JSON.stringify({ sessionId }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.reportId) throw new Error(data.error || "Could not generate your report.");
+      send({ type: "REPORT_READY", reportId: data.reportId });
+    } catch (error) {
+      send({
+        type: "REPORT_FAILED",
+        message: error instanceof Error ? error.message : "Report generation failed. Please retry.",
+      });
+    }
+  }, [send, sessionId]);
+
+  // ── Load session ────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const load = async () => {
+      const res = await fetch(`/api/sessions/${sessionId}`);
+      if (res.status === 401) {
+        send({ type: "LOAD_FAILED", message: "Not authenticated" });
+        return;
+      }
+      const sess: ApiSession | null = res.ok ? (await res.json()).session : null;
+      if (!sess || !sess.questions?.length) {
+        send({ type: "LOAD_FAILED", message: "Session not found or questions missing" });
+        return;
+      }
+
+      send({ type: "LOADED", session: sess });
+      const resume = resolveResume(sess);
+      if (resume.kind === "report") {
+        void generateReport();
+        return;
+      }
+      if (resume.kind !== "ready") return;
+      await depsRef.current.startWebcam();
+    };
+    void load();
+  }, [sessionId, send, generateReport]);
+
+  useEffect(() => () => { answerAbortRef.current?.abort(); }, []);
+
+  // ── Start ───────────────────────────────────────────────────────────────────
+  const start = useCallback(async () => {
+    const d = depsRef.current;
+    if (!d.canStart) return;
+    await d.enterFullscreen();
+
+    // Preload voices (some browsers load them lazily)
+    window.speechSynthesis?.getVoices();
+
+    const { questions, index } = d.machine.stateRef.current;
+    const q = questions[index];
+    if (!q) return;
+    send({ type: "START" });
+    await depsRef.current.speak(`Question ${index + 1}: ${q.question}`);
+    send({ type: "SPEECH_DONE" });
+  }, [send]);
+
+  // ── Recording ───────────────────────────────────────────────────────────────
+  const startRecording = useCallback(async () => {
+    try {
+      lastAnswerRef.current = null;
+      await depsRef.current.recording.start();
+      send({ type: "RECORDING_STARTED" });
+    } catch {
+      send({ type: "RECORDING_FAILED", message: "Microphone access denied. Please allow microphone access." });
+    }
+  }, [send]);
+
+  const recordAgain = useCallback(() => send({ type: "RECORD_AGAIN" }), [send]);
+
+  // ── Submit answer ───────────────────────────────────────────────────────────
+  const submitAnswer = useCallback(async (retry = false) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    const controller = new AbortController();
+    answerAbortRef.current = controller;
+    const { index, isFollowup } = depsRef.current.machine.stateRef.current;
+    send({ type: "SUBMIT" });
+    try {
+      const answer = retry ? lastAnswerRef.current : await depsRef.current.recording.stop();
+      if (!answer) throw new Error("No recorded answer is available. Please record again.");
+      lastAnswerRef.current = answer;
+      let answerText = answer.transcript.trim();
+
+      // The live transcript is already available at Stop; skip decoding and
+      // uploading unused PCM analysis before transcription or grading.
+      if (!answerText) {
+        if (!answer.audio.size) throw new Error("No audio was recorded. Please record again.");
+        send({ type: "TRANSCRIBING" });
+        const formData = new FormData();
+        formData.append("audio", answer.audio, answer.audio.type.includes("mp4") ? "answer.mp4" : "answer.webm");
+        const response = await fetch("/api/interview/stt", {
+          method: "POST", body: formData,
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Transcription failed. Please retry.");
+        answerText = typeof data.transcript === "string" ? data.transcript.trim() : "";
+        if (!answerText) throw new Error("No speech was detected. Please record your answer again.");
+        lastAnswerRef.current = { ...answer, transcript: answerText };
+      }
+      send({ type: "TRANSCRIBED", transcript: answerText });
+
+      // The server loads the question, rubric and candidate context itself;
+      // the client only says which question and whether it is the follow-up.
+      const response = await fetch("/api/interview/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, questionIndex: index, answer: answerText, isFollowup }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(40_000)]),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Grading failed. Please retry.");
+      const result = parseGradingResult(data.grading);
+      if (controller.signal.aborted) return;
+      send({ type: "GRADED", grading: result });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      send({
+        type: "ANSWER_FAILED",
+        message: error instanceof Error && error.name !== "TimeoutError"
+          ? error.message
+          : "This request took too long. Your recording is saved; please retry.",
+      });
+    } finally {
+      submittingRef.current = false;
+    }
+  }, [send, sessionId]);
+
+  // ── Next question / follow-up / finish ──────────────────────────────────────
+  const proceedNext = useCallback(async () => {
+    const machine = depsRef.current.machine;
+    if (advancingRef.current || machine.stateRef.current.phase !== "feedback") return;
+    advancingRef.current = true;
+    lastAnswerRef.current = null;
+    try {
+      const state = machine.stateRef.current;
+      const step = nextStep(state);
+      send({ type: "ADVANCE" });
+      const { speak } = depsRef.current;
+
+      if (step.kind === "followup") {
+        await speak(`Follow-up: ${step.text}`);
+        send({ type: "SPEECH_DONE" });
+        return;
+      }
+      if (step.kind === "finish") {
+        await speak("Excellent! That concludes our interview. Let me prepare your performance report now.");
+        send({ type: "FINISHED" });
+        void generateReport();
+        return;
+      }
+      await speak(`Question ${step.index + 1}: ${state.questions[step.index].question}`);
+      send({ type: "SPEECH_DONE" });
+    } finally {
+      advancingRef.current = false;
+    }
+  }, [send, generateReport]);
+
+  // ── Code review ─────────────────────────────────────────────────────────────
+  const submitCode = useCallback(async (code: string, language: string) => {
+    send({ type: "CODE_ANALYSIS_STARTED" });
+    try {
+      const res = await fetch("/api/interview/analyze-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId, questionIndex: depsRef.current.machine.stateRef.current.index, code, language,
+        }),
+      });
+      const data = await res.json();
+      send({ type: "CODE_ANALYZED", analysis: data.analysis });
+
+      // A counter-question is asked aloud and answered like a follow-up.
+      if (data.analysis?.has_counter_question && data.analysis?.counter_question
+        && isActive(depsRef.current.machine.stateRef.current.phase)) {
+        send({ type: "CODE_FOLLOWUP", question: data.analysis.counter_question });
+        await depsRef.current.speak(`Interesting approach. Here is a follow-up: ${data.analysis.counter_question}`);
+        send({ type: "SPEECH_DONE" });
+      }
+    } catch (err) {
+      console.error("Code analysis failed:", err);
+    } finally {
+      send({ type: "CODE_ANALYSIS_DONE" });
+    }
+  }, [send, sessionId]);
+
+  return { start, startRecording, recordAgain, submitAnswer, proceedNext, generateReport, submitCode };
+}
