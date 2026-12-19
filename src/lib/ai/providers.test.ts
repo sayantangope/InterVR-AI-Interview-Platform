@@ -5,7 +5,7 @@ import { stubServerOnly } from "@/test/stub-server-only";
 
 stubServerOnly();
 
-type Call = { messages?: { content: { type: string }[] }[]; prompt?: string; system?: string; abortSignal?: AbortSignal };
+type Call = { maxRetries?: number; messages?: { content: { type: string }[] }[]; prompt?: string; system?: string; abortSignal?: AbortSignal };
 const calls: Call[] = [];
 let behaviour: () => unknown = () => ({ object: { ok: true }, usage: { inputTokens: 3, outputTokens: 4 } });
 
@@ -21,6 +21,7 @@ mock.module("@ai-sdk/google", {
   exports: { createGoogleGenerativeAI: () => () => ({}) },
 } as unknown as Parameters<typeof mock.module>[1]);
 
+const fast = { sleep: async () => {}, random: () => 0 };
 const schema = z.object({ ok: z.boolean() });
 const named = (name: string, extra: object = {}) => Object.assign(new Error("x"), { name, ...extra });
 
@@ -76,7 +77,36 @@ test("provider errors such as a 429 pass through untouched so routes can map the
   behaviour = () => {
     throw rateLimited;
   };
-  await assert.rejects(new GeminiProvider().generateObject({ schema, prompt: "p" }), (e) => e === rateLimited);
+  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p" }), (e) => e === rateLimited);
+});
+
+test("a 5xx is retried with the SDK's own retries switched off, then succeeds", async () => {
+  const { GeminiProvider } = await import("./providers");
+  let n = 0;
+  behaviour = () => {
+    if (++n < 3) throw named("AI_APICallError", { statusCode: 503 });
+    return { object: { ok: true }, usage: {} };
+  };
+  const before = calls.length;
+  const result = await new GeminiProvider(fast).generateObject({ schema, prompt: "p" });
+  assert.deepEqual(result.object, { ok: true });
+  assert.equal(calls.length - before, 3);
+  assert.ok(calls.slice(before).every((c) => c.maxRetries === 0));
+});
+
+test("maxRetries: 0 fails fast on a 5xx (grading); a 4xx is never retried", async () => {
+  const { GeminiProvider } = await import("./providers");
+  const before = calls.length;
+  behaviour = () => {
+    throw named("AI_APICallError", { statusCode: 503 });
+  };
+  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p", maxRetries: 0 }));
+  assert.equal(calls.length - before, 1);
+  behaviour = () => {
+    throw named("AI_APICallError", { statusCode: 400 });
+  };
+  await assert.rejects(new GeminiProvider(fast).generateObject({ schema, prompt: "p" }));
+  assert.equal(calls.length - before, 2);
 });
 
 test("getLLMProvider rejects an unknown provider and defaults to gemini", async () => {
