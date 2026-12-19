@@ -156,10 +156,24 @@ test("a code counter-question is spoken as a follow-up, but never reopens a fini
   }
 });
 
+test("a typed answer goes from listening straight to grading, skipping the microphone", () => {
+  let s = at("listening");
+  s = run([{ type: "SUBMIT_TYPED" }], s);
+  assert.equal(s.phase, "transcribing");
+  assert.equal(s.processingLabel, "Sending your answer…");
+  s = run([{ type: "TRANSCRIBED", transcript: "A closure keeps scope." }, { type: "GRADED", grading: grading() }], s);
+  assert.equal(s.phase, "feedback");
+  assert.equal(s.answeredCount, 1);
+  assert.equal(s.transcript, "A closure keeps scope.");
+});
+
 test("events that do not apply in the current phase are ignored (same object returned)", () => {
   const cases: [Phase, MachineEvent][] = [
     ["ready", { type: "SPEECH_DONE" }],
     ["listening", { type: "SUBMIT" }],
+    ["recording", { type: "SUBMIT_TYPED" }],
+    ["feedback", { type: "SUBMIT_TYPED" }],
+    ["asking", { type: "SUBMIT_TYPED" }],
     ["asking", { type: "RECORDING_STARTED" }],
     ["recording", { type: "ADVANCE" }],
     ["feedback", { type: "GRADED", grading: grading() }],

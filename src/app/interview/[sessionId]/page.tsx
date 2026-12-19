@@ -109,6 +109,7 @@ export default function InterviewRoomPage() {
       browserAntiCheat={proctor.browserAntiCheat}
       onStartRecording={() => void flow.startRecording()}
       onStopAndSubmit={() => void flow.submitAnswer()}
+      onSubmitTyped={(text) => void flow.submitTypedAnswer(text)}
       onRetry={() => void flow.submitAnswer(true)}
       onRecordAgain={flow.recordAgain}
       onContinue={() => void flow.proceedNext()}

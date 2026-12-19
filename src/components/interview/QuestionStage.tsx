@@ -12,6 +12,7 @@ interface QuestionStageProps {
   browserAntiCheat: BrowserAntiCheatStatus;
   onStartRecording: () => void;
   onStopAndSubmit: () => void;
+  onSubmitTyped: (text: string) => void;
   onRetry: () => void;
   onRecordAgain: () => void;
   onContinue: () => void;
@@ -20,7 +21,7 @@ interface QuestionStageProps {
 /** Integrity warning, current question, activity log and the answer controls (shared by both layouts). */
 export default function QuestionStage({
   state, phase, question, liveTranscript, browserAntiCheat,
-  onStartRecording, onStopAndSubmit, onRetry, onRecordAgain, onContinue,
+  onStartRecording, onStopAndSubmit, onSubmitTyped, onRetry, onRecordAgain, onContinue,
 }: QuestionStageProps) {
   return (
     <>
@@ -38,6 +39,7 @@ export default function QuestionStage({
         isLastQuestion={state.index + 1 >= state.questions.length}
         onStartRecording={onStartRecording}
         onStopAndSubmit={onStopAndSubmit}
+        onSubmitTyped={onSubmitTyped}
         onRetry={onRetry}
         onRecordAgain={onRecordAgain}
         onContinue={onContinue}

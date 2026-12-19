@@ -1,7 +1,11 @@
-import { Loader2, Mic, Square } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { Keyboard, Loader2, Mic, Square } from "lucide-react";
 import AnswerFeedback from "@/components/interviewer/AnswerFeedback";
 import type { GradingResult } from "@/lib/interview/grading";
 import type { LegacyPhase } from "@/lib/interview/machine";
+import { TypedAnswerForm } from "./TypedAnswerForm";
 
 interface AnswerPanelProps {
   phase: LegacyPhase;
@@ -14,6 +18,7 @@ interface AnswerPanelProps {
   isLastQuestion: boolean;
   onStartRecording: () => void;
   onStopAndSubmit: () => void;
+  onSubmitTyped: (text: string) => void;
   onRetry: () => void;
   onRecordAgain: () => void;
   onContinue: () => void;
@@ -22,17 +27,29 @@ interface AnswerPanelProps {
 /** Everything the candidate does to answer: mic button, recording, grading wait, feedback. */
 export default function AnswerPanel({
   phase, liveTranscript, processingLabel, grading, transcript, answerError, isFollowup, isLastQuestion,
-  onStartRecording, onStopAndSubmit, onRetry, onRecordAgain, onContinue,
+  onStartRecording, onStopAndSubmit, onSubmitTyped, onRetry, onRecordAgain, onContinue,
 }: AnswerPanelProps) {
+  const [typing, setTyping] = useState(false);
   return (
     <>
-      {phase === "listening" && (
+      {phase === "listening" && typing && (
+        <TypedAnswerForm
+          onSubmit={(text) => {
+            setTyping(false);
+            onSubmitTyped(text);
+          }}
+          onUseMicrophone={() => setTyping(false)}
+        />
+      )}
+
+      {phase === "listening" && !typing && (
         <div className="flex flex-col items-center gap-5">
           <p className="text-muted-foreground font-medium text-sm">
             Your turn to answer. Press the button to start recording.
           </p>
           <button
             onClick={onStartRecording}
+            aria-label="Start recording your answer"
             className="w-20 h-20 rounded-full bg-primary flex items-center justify-center shadow-[0_0_40px_rgba(249,115,22,0.4)] hover:shadow-[0_0_60px_rgba(249,115,22,0.6)] transition-all hover:scale-105"
           >
             <Mic className="w-8 h-8 text-primary-foreground" />
@@ -40,6 +57,14 @@ export default function AnswerPanel({
           <p className="text-xs text-muted-foreground font-medium">
             Press & hold, or click to start
           </p>
+          <button
+            type="button"
+            onClick={() => setTyping(true)}
+            className="flex items-center gap-2 text-sm font-medium text-primary underline underline-offset-2 hover:text-primary/80"
+          >
+            <Keyboard className="w-4 h-4" aria-hidden="true" />
+            Type your answer instead
+          </button>
         </div>
       )}
 

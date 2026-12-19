@@ -136,15 +136,19 @@ export function useInterviewFlow(deps: FlowDeps) {
   const recordAgain = useCallback(() => send({ type: "RECORD_AGAIN" }), [send]);
 
   // ── Submit answer ───────────────────────────────────────────────────────────
-  const submitAnswer = useCallback(async (retry = false) => {
+  const submitAnswer = useCallback(async (retry = false, typedAnswer?: string) => {
     if (submittingRef.current) return;
     submittingRef.current = true;
     const controller = new AbortController();
     answerAbortRef.current = controller;
     const { index, isFollowup } = depsRef.current.machine.stateRef.current;
-    send({ type: "SUBMIT" });
+    const typed = typedAnswer !== undefined;
+    if (typed) lastAnswerRef.current = null; // a fresh answer gets a fresh idempotency key
+    send({ type: typed ? "SUBMIT_TYPED" : "SUBMIT" });
     try {
-      const recorded = retry ? lastAnswerRef.current : await depsRef.current.recording.stop();
+      const recorded = typed
+        ? { audio: new Blob([]), transcript: typedAnswer }
+        : retry ? lastAnswerRef.current : await depsRef.current.recording.stop();
       if (!recorded) throw new Error("No recorded answer is available. Please record again.");
       const answer = { ...recorded, key: lastAnswerRef.current?.key ?? crypto.randomUUID() };
       lastAnswerRef.current = answer;
@@ -193,6 +197,9 @@ export function useInterviewFlow(deps: FlowDeps) {
       submittingRef.current = false;
     }
   }, [send, sessionId]);
+
+  /** Answer by typing instead of speaking: same grading path, no recording or transcription. */
+  const submitTypedAnswer = useCallback((text: string) => submitAnswer(false, text), [submitAnswer]);
 
   // ── Next question / follow-up / finish ──────────────────────────────────────
   const proceedNext = useCallback(async () => {
@@ -248,5 +255,5 @@ export function useInterviewFlow(deps: FlowDeps) {
     }
   }, [send, sessionId]);
 
-  return { start, startRecording, recordAgain, submitAnswer, proceedNext, generateReport, submitCode };
+  return { start, startRecording, recordAgain, submitAnswer, submitTypedAnswer, proceedNext, generateReport, submitCode };
 }
