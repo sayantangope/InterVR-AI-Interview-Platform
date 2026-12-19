@@ -34,6 +34,7 @@ import {
 import { api, ApiError } from "@/lib/api-client";
 import { isOutOfQuota, quotaText, type Quota } from "@/lib/interview/quota-text";
 import { JD_MAX_CHARS } from "@/lib/interview/jd";
+import { parsePrefill } from "@/lib/interview/prefill";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -65,6 +66,18 @@ const MONTH_NAMES = [
   "Nov",
   "Dec",
 ];
+const AVAILABLE_TOPICS = [
+  "Next.js & React",
+  "Flutter & Dart",
+  "PostgreSQL",
+  "Docker & K8s",
+  "System Design",
+  "Behavioral",
+  "Python & Django",
+  "Go & Microservices",
+  "Java & Spring Boot",
+] as const;
+
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function StreakCalendar({ recentInterviews }: { recentInterviews: HistoryRow[] }) {
@@ -131,24 +144,13 @@ export default function DashboardPage() {
   ]);
   const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
 
-  // Constant list of topics
-  const availableTopics = [
-    "Next.js & React",
-    "Flutter & Dart",
-    "PostgreSQL",
-    "Docker & K8s",
-    "System Design",
-    "Behavioral",
-    "Python & Django",
-    "Go & Microservices",
-    "Java & Spring Boot",
-  ];
   const [difficulty, setDifficulty] = useState("Medium (Junior/Mid)");
   const [duration, setDuration] = useState("Short (15m)");
   const [tone, setTone] = useState("Strict");
   const [interviewer, setInterviewer] = useState<InterviewerId>(DEFAULT_INTERVIEWER);
   const [isStarting, setIsStarting] = useState(false);
   const [jdText, setJdText] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
 
   const [quota, setQuota] = useState<Quota | null>(null);
   const outOfQuota = isOutOfQuota(quota);
@@ -177,6 +179,17 @@ export default function DashboardPage() {
     catch { /* Device storage may be disabled. The default remains available. */ }
   }, []);
   useEffect(() => { void preloadInterviewer(interviewer); }, [interviewer]);
+
+  // "Practise this next" on /progress links here with ?topics=&difficulty=. Apply it once, then clear the URL.
+  useEffect(() => {
+    const prefill = parsePrefill(new URLSearchParams(window.location.search), AVAILABLE_TOPICS);
+    if (!prefill.topics && !prefill.difficulty) return;
+    if (prefill.topics) setSelectedTopics(prefill.topics);
+    if (prefill.difficulty) setDifficulty(prefill.difficulty);
+    setPrefilled(true);
+    router.replace("/dashboard");
+    document.getElementById("interview-setup")?.scrollIntoView({ block: "start" });
+  }, [router]);
 
   const chooseInterviewer = (choice: InterviewerId) => {
     setInterviewer(choice);
@@ -468,7 +481,7 @@ export default function DashboardPage() {
           </Card>
 
           {/* Right: Primary Action Card */}
-          <Card className="relative overflow-hidden border-border bg-card/80 backdrop-blur-xl shadow-2xl rounded-[2rem]">
+          <Card id="interview-setup" className="relative overflow-hidden border-border bg-card/80 backdrop-blur-xl shadow-2xl rounded-[2rem]">
             <CardHeader className="text-center md:text-left">
               <CardTitle className="text-2xl md:text-3xl font-extrabold tracking-tight text-card-foreground">
                 Enter the VR Interview Room
@@ -477,6 +490,11 @@ export default function DashboardPage() {
                 Configure your simulation parameters. The AI will adapt
                 dynamically to your answers.
               </CardDescription>
+              {prefilled && (
+                <p role="status" className="text-sm font-medium text-primary">
+                  Pre-filled from your weak areas. Change anything before you start.
+                </p>
+              )}
 
               <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 pt-4">
                 <Badge
@@ -565,7 +583,7 @@ export default function DashboardPage() {
                       align="start"
                       sideOffset={8}
                     >
-                      {availableTopics.map((topicOption) => (
+                      {AVAILABLE_TOPICS.map((topicOption) => (
                         <DropdownMenuCheckboxItem
                           key={topicOption}
                           checked={selectedTopics.includes(topicOption)}
