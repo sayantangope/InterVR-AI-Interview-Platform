@@ -30,6 +30,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api-client";
+import { isOutOfQuota, quotaText, type Quota } from "@/lib/interview/quota-text";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -145,6 +146,14 @@ export default function DashboardPage() {
   const [interviewer, setInterviewer] = useState<InterviewerId>(DEFAULT_INTERVIEWER);
   const [isStarting, setIsStarting] = useState(false);
 
+  const [quota, setQuota] = useState<Quota | null>(null);
+  const outOfQuota = isOutOfQuota(quota);
+  const refreshQuota = async () => {
+    // Optional information: if it cannot be loaded the dashboard simply shows nothing.
+    const result = await api<{ quota: Quota }>("/me/usage").catch(() => null);
+    if (result) setQuota(result.quota);
+  };
+
   const [userData, setUserData] = useState<any>(null);
   const [recentInterviews, setRecentInterviews] = useState<any[]>([]);
   const [stats, setStats] = useState({
@@ -174,9 +183,10 @@ export default function DashboardPage() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [profileRes, sessionsRes] = await Promise.allSettled([
+        const [profileRes, sessionsRes, quotaRes] = await Promise.allSettled([
           api<{ profile: any }>("/me/profile"),
           api<{ sessions: any[] }>("/sessions"),
+          api<{ quota: Quota }>("/me/usage"),
         ]);
         const signedOut = [profileRes, sessionsRes].some(
           (r) => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401,
@@ -189,6 +199,7 @@ export default function DashboardPage() {
 
         // Profile and recent sessions (each with its report score, if any)
         if (profileRes.status === "fulfilled") setUserData(profileRes.value.profile);
+        if (quotaRes.status === "fulfilled") setQuota(quotaRes.value.quota);
         const sessData: any[] = sessionsRes.value.sessions;
 
         // Map sessions to UI format
@@ -307,6 +318,7 @@ export default function DashboardPage() {
       toast.error(error.message || "Something went wrong.");
     } finally {
       setIsStarting(false);
+      void refreshQuota(); // the interview just started (or was refused) changes what is left
     }
   };
 
@@ -653,7 +665,8 @@ export default function DashboardPage() {
                   ref={buttonRef}
                   onClick={startSimulation}
                   onMouseMove={handleMouseMove}
-                  disabled={isStarting}
+                  disabled={isStarting || outOfQuota}
+                  aria-describedby={quota ? "quota-status" : undefined}
                   className="group relative overflow-hidden w-full md:w-2/3 h-16 text-lg font-bold rounded-full bg-primary hover:bg-primary/90 text-primary-foreground transition-all duration-300 shadow-[0_8px_20px_rgba(249,115,22,0.3)] hover:shadow-[0_12px_25px_rgba(249,115,22,0.4)] disabled:opacity-70 disabled:cursor-not-allowed border-none"
                 >
                   <div className="relative z-10 flex items-center justify-center gap-3">
@@ -670,6 +683,16 @@ export default function DashboardPage() {
                     )}
                   </div>
                 </Button>
+
+                {quota && (
+                  <p
+                    id="quota-status"
+                    aria-live="polite"
+                    className={`-mt-3 text-center text-sm font-medium ${outOfQuota ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {quotaText(quota)}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-muted-foreground bg-background/50 px-6 py-3 rounded-full border border-border shadow-sm">
                   <div className="flex items-center gap-2">
