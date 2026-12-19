@@ -3,7 +3,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { Profile } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
-import { getRequest, noParams } from "@/test/fixtures";
+import { getRequest, grantConsent, noParams } from "@/test/fixtures";
 import { mockRouteEnv } from "@/test/route-mocks";
 
 const env = mockRouteEnv();
@@ -43,8 +43,20 @@ test("GET creates the profile from Clerk when the webhook has not arrived", asyn
   assert.equal(await Profile.countDocuments({ userId: "user_a" }), 1);
 });
 
+test("PATCH onboardingCompleted needs the current terms consent (409 terms_required)", async () => {
+  const { PATCH } = await profileRoute();
+  const res = await PATCH(json({ fullName: "Ada Lovelace", onboardingCompleted: true }), noParams);
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error.code, "terms_required");
+  const stored = await Profile.findOne({ userId: "user_a" }).lean();
+  assert.ok(!stored?.onboardingCompleted);
+  // Saving other profile fields never needs the consent.
+  assert.equal((await PATCH(json({ fullName: "Ada Lovelace" }), noParams)).status, 200);
+});
+
 test("PATCH updates editable fields only", async () => {
   const { PATCH } = await profileRoute();
+  await grantConsent(["user_a"], ["terms"]);
   const ok = await PATCH(json({ fullName: "Ada Lovelace", cgpa: 9.1, onboardingCompleted: true }), noParams);
   assert.equal(ok.status, 200);
   const { profile } = (await ok.json()).data;

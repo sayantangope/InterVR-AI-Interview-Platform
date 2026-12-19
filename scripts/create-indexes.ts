@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import {
+  Consent,
   IntegrityEvent,
   InterviewSession,
   Profile,
@@ -53,6 +54,9 @@ export async function ensureIndexes(): Promise<void> {
     { userId: 1, kind: 1, createdAt: -1 },
     { name: "userId_kind_createdAt" },
   );
+
+  // Consent: a user's newest acceptance of each kind.
+  await Consent.collection.createIndex({ userId: 1, kind: 1, acceptedAt: -1 }, { name: "userId_kind_acceptedAt" });
 }
 
 async function main() {

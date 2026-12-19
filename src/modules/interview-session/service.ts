@@ -7,6 +7,7 @@ import { getEnv } from "@/lib/env";
 import { AppError, conflict, notFound } from "@/lib/errors";
 import { Types } from "mongoose";
 import { recordLlmUsage, releaseInterview, reserveInterview } from "../billing/service";
+import { requireCameraMicConsent } from "../consent/service";
 import { getCandidateContext, getPlan } from "../profile-resume/service";
 import {
   addAttempt,
@@ -44,9 +45,11 @@ export const OPEN_SESSION_WINDOW_MS = 2 * 3_600_000;
  * Creates a session. The server sets status 'pending' and no questions (P15).
  * Before inserting it checks the concurrent-session cap (RATE_LIMIT_ENABLED)
  * and counts the interview against this month's quota; both refuse with a 429.
+ * Needs a current camera/microphone consent first (403 consent_required).
  */
 export async function createSession(userId: string, input: CreateSessionInput): Promise<{ sessionId: string }> {
   await connectDb();
+  await requireCameraMicConsent(userId);
   if (getEnv().RATE_LIMIT_ENABLED) {
     const open = await countOpenSessions(userId, new Date(Date.now() - OPEN_SESSION_WINDOW_MS));
     if (open >= MAX_OPEN_SESSIONS) {

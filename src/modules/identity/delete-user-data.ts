@@ -1,4 +1,5 @@
 import { assertUserId } from "@/lib/ids";
+import { deleteUserData as deleteConsentData } from "../consent/service";
 import { deleteUserData as deleteIntegrityData } from "../integrity/service";
 import { deleteUserData as deleteSessionData } from "../interview-session/service";
 import { deleteUserData as deleteProfileData } from "../profile-resume/service";
@@ -18,6 +19,7 @@ export async function deleteAllUserData(userId: string): Promise<void> {
     deleteSessionData(id),
     deleteReportData(id),
     deleteIntegrityData(id),
+    deleteConsentData(id),
     deleteAccountOwnedData(id),
   ]);
 }

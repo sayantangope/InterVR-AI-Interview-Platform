@@ -45,6 +45,12 @@ test("stt, tts (session and session-less), integrity-events, complete and parse 
   assert.equal((await parse.POST(jsonRequest("/x", {}), idParams(SESSION))).status, 401);
 });
 
+test("me/consents answers 401 signed out", async () => {
+  const { GET, POST } = await import("./me/consents/route");
+  assert.equal((await GET(getRequest("/x"), noParams)).status, 401);
+  assert.equal((await POST(jsonRequest("/x", { kind: "terms" }), noParams)).status, 401);
+});
+
 test("me/usage answers 401 signed out", async () => {
   const { GET } = await import("./me/usage/route");
   assert.equal((await GET(getRequest("/api/v1/me/usage"), noParams)).status, 401);

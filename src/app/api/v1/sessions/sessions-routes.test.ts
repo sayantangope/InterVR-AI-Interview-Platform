@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
-import { InterviewSession, Profile, Report, UsageLedger } from "@/models";
+import { Consent, InterviewSession, Profile, Report, UsageLedger } from "@/models";
 import { addAttempt, createSession, setGrading, setQuestions, transitionStatus } from "@/modules/interview-session/repo";
-import { getRequest, idParams, noParams } from "@/test/fixtures";
+import { getRequest, grantConsent, idParams, noParams } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 
@@ -11,6 +11,7 @@ const env = mockRouteEnv();
 before(startTestDb);
 beforeEach(async () => {
   await clearTestDb();
+  await grantConsent(["user_a", "user_b"], ["camera_mic"]);
   env.signInAs("user_a");
 });
 after(stopTestDb);
@@ -37,6 +38,16 @@ test("POST /sessions: 401 signed out; creates a pending, empty session for the c
   assert.equal(doc!.userId, "user_a");
   assert.equal(doc!.status, "pending");
   assert.equal(doc!.questions.length, 0);
+});
+
+test("POST /sessions: without a current camera/mic consent it is a 403 consent_required and nothing is created or charged", async () => {
+  await Consent.deleteMany({});
+  const { POST } = await import("./route");
+  const res = await POST(post(body), noParams);
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.code, "consent_required");
+  assert.equal(await InterviewSession.countDocuments({}), 0);
+  assert.equal(await UsageLedger.countDocuments({ kind: "interview" }), 0);
 });
 
 test("POST /sessions: stores a trimmed job description; blank is not stored; too long is 400", async () => {

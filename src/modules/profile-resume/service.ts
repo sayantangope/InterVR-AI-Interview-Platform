@@ -9,6 +9,7 @@ import { getEnv } from "@/lib/env";
 import { AppError, badRequest, notFound, payloadTooLarge, unsupportedType } from "@/lib/errors";
 import { getStorage, isResumeKeyOwnedBy, newResumeKey } from "@/lib/storage";
 import { asPlan, recordLlmUsage, type Plan } from "../billing/service";
+import { requireTermsConsent } from "../consent/service";
 import { fieldsFromClerkUser, fieldsFromWebhookUser } from "./clerk-profile";
 import { makeGetOrCreateProfile } from "./get-or-create";
 import {
@@ -54,6 +55,8 @@ export async function getProfileView(userId: string) {
 }
 
 export async function updateProfile(userId: string, patch: ProfilePatch) {
+  // Finishing onboarding needs the current Terms and Privacy Policy accepted (409 terms_required).
+  if (patch.onboardingCompleted === true) await requireTermsConsent(userId);
   await getOrCreateProfile(userId); // make sure the document exists
   const updated = await updateEditableProfile(userId, patch);
   return toClientProfile(updated!, await getLatestResume(userId));
