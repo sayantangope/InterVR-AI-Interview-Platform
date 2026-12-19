@@ -9,12 +9,12 @@ import type { LegacyPhase } from "@/lib/interview/machine";
 export type AvatarStatus = "loading" | "ready" | "error";
 
 /** The 3D interviewer: shared speech frame, voice engine, preloading and avatar load status. */
-export function useInterviewerStage(interviewerId: InterviewerId | undefined, phase: LegacyPhase) {
+export function useInterviewerStage(interviewerId: InterviewerId | undefined, phase: LegacyPhase, sessionId?: string) {
   // Shared mutable speech frame: API/local/browser audio writes mouth poses here,
   // the R3F avatar reads them every frame without React re-renders.
   const frameRef = useMemo(() => createSpeechFrame(), []);
   const interviewer = normalizeInterviewer(interviewerId);
-  const speech = useInterviewerSpeech(frameRef, interviewer);
+  const speech = useInterviewerSpeech(frameRef, interviewer, sessionId);
   const [avatarStatus, setAvatarStatus] = useState<AvatarStatus>("loading");
 
   useEffect(() => { void preloadInterviewer(interviewer); }, [interviewer]);

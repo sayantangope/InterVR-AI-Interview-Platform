@@ -1,0 +1,69 @@
+import "server-only";
+import { getEnv } from "@/lib/env";
+import { AppError, unavailable } from "@/lib/errors";
+import { transcribeAudio } from "@/lib/interview/transcription";
+import { INTERVIEWERS, normalizeInterviewer } from "@/lib/interviewer/profiles";
+import { log } from "@/lib/logger";
+import type { TtsInput } from "./schemas";
+
+/** Whether the dedicated interviewer voice is configured (the UI falls back to the browser voice if not). */
+export function ttsStatus() {
+  return { provider: "unrealspeech" as const, configured: Boolean(getEnv().UNREAL_SPEECH_API_KEY) };
+}
+
+/** Streams the interviewer's voice (mp3) as the provider produces it. */
+export async function streamTts(input: TtsInput, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  const apiKey = getEnv().UNREAL_SPEECH_API_KEY;
+  if (!apiKey) {
+    throw unavailable("Dedicated voice is unavailable: UNREAL_SPEECH_API_KEY is not configured.", "tts_unconfigured");
+  }
+  let response: Response;
+  try {
+    response = await fetch("https://api.v8.unrealspeech.com/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        // v8 uses Kokoro voice IDs; the old v7 "Dan" voice returns HTTP 400.
+        Text: input.text,
+        VoiceId: INTERVIEWERS[normalizeInterviewer(input.interviewer)].voice,
+        Bitrate: "192k",
+        Speed: "0",
+        Pitch: "1",
+        Codec: "libmp3lame",
+      }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    });
+  } catch {
+    throw new AppError(502, "tts_failed", "Dedicated voice request failed or timed out.", true);
+  }
+  if (!response.ok || !response.body) {
+    log().warn({ providerStatus: response.status }, "unreal speech request failed");
+    throw new AppError(502, "tts_failed", `Dedicated voice request failed (${response.status}).`, true);
+  }
+  return response.body;
+}
+
+/** Transcribes a recorded answer. The recording is never logged. */
+export async function transcribe(audio: File, signal: AbortSignal) {
+  const apiKey = getEnv().ASSEMBLYAI_API_KEY;
+  if (!apiKey) {
+    throw unavailable("API transcription is unavailable: ASSEMBLYAI_API_KEY is not configured.", "stt_unconfigured");
+  }
+  const started = performance.now();
+  try {
+    const transcript = await transcribeAudio(audio, apiKey, signal);
+    const durationMs = Math.round(performance.now() - started);
+    log().info({ provider: "assemblyai", durationMs }, "transcription completed");
+    return { transcript, provider: "assemblyai" as const, durationMs };
+  } catch {
+    if (signal.aborted) {
+      throw new AppError(
+        504,
+        "stt_timeout",
+        "Transcription took too long. Your recording is saved; retry or record again.",
+        true,
+      );
+    }
+    throw new AppError(502, "stt_failed", "Transcription failed. Please retry.", true);
+  }
+}

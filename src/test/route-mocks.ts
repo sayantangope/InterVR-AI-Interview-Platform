@@ -76,7 +76,8 @@ export function mockLlm() {
     calls: number;
     last: { system?: string; prompt?: string; files?: number } | null;
     onCall: (() => Promise<void> | void) | null;
-  } = { text: "{}", calls: 0, last: null, onCall: null };
+    error: unknown;
+  } = { text: "{}", calls: 0, last: null, onCall: null, error: null };
 
   const unusable = () => {
     const error = new Error("No object generated");
@@ -98,7 +99,7 @@ export function mockLlm() {
         prompt: args.prompt ?? JSON.stringify(args.messages?.[0]?.content.filter((c) => (c as { type: string }).type === "text")),
         files: args.messages?.[0]?.content.filter((c) => (c as { type: string }).type === "file").length,
       };
-      if (state.text === null) throw new Error("provider down");
+      if (state.text === null) throw state.error ?? new Error("provider down");
       let raw: unknown;
       try {
         raw = JSON.parse(state.text);
@@ -115,8 +116,10 @@ export function mockLlm() {
     respondWith(value: unknown) {
       state.text = typeof value === "string" ? value : JSON.stringify(value);
     },
-    fail() {
+    /** Make the next model calls throw `error` (default: a generic "provider down"). */
+    fail(error?: unknown) {
       state.text = null;
+      state.error = error ?? null;
     },
     calls: () => state.calls,
     /** Run `fn` inside the next model calls (e.g. to read the database mid-request). Pass null to clear. */

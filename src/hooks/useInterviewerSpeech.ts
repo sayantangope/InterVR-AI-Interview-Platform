@@ -10,6 +10,7 @@ import {
   NEUTRAL_MOUTH,
   wordsToTimedVisemes,
 } from "@/lib/interviewer/viseme-map";
+import { api, apiRaw } from "@/lib/api-client";
 import { approximateSpeechCues, estimateWordTimings, splitSpeechText } from "@/lib/interviewer/speech-timing";
 import { DEFAULT_INTERVIEWER, INTERVIEWERS, selectBrowserVoice, type InterviewerId } from "@/lib/interviewer/profiles";
 
@@ -80,7 +81,11 @@ function decodeWavToAudioBuffer(ctx: BaseAudioContext, wavBytes: ArrayBuffer): P
   return ctx.decodeAudioData(copy);
 }
 
-export function useInterviewerSpeech(frameRef: { current: SpeechFrame }, interviewer: InterviewerId = DEFAULT_INTERVIEWER) {
+/**
+ * `sessionId` makes TTS requests go to the interview's own owner-checked route;
+ * without it (the interviewer preview page) the session-less route is used.
+ */
+export function useInterviewerSpeech(frameRef: { current: SpeechFrame }, interviewer: InterviewerId = DEFAULT_INTERVIEWER, sessionId?: string) {
   const voice = INTERVIEWERS[interviewer].voice;
   const [engine, setEngine] = useState<SpeechEngine>("uninitialized");
   const [ready, setReady] = useState(false);
@@ -204,9 +209,7 @@ export function useInterviewerSpeech(frameRef: { current: SpeechFrame }, intervi
     setLoading(true);
     setProgress("Checking dedicated voice…");
     try {
-      const response = await fetch("/api/interview/tts", { cache: "no-store", signal: AbortSignal.timeout(5_000) });
-      if (!response.ok) throw new Error("Could not check the dedicated voice service.");
-      const status = await response.json();
+      const status = await api<{ configured?: boolean }>("/speech/tts", { cache: "no-store", signal: AbortSignal.timeout(5_000) });
       apiAvailableRef.current = status.configured === true;
       if (!mountedRef.current) return;
       if (apiAvailableRef.current) {
@@ -425,16 +428,12 @@ export function useInterviewerSpeech(frameRef: { current: SpeechFrame }, intervi
           for (const chunk of chunks) {
             const controller = new AbortController();
             requestAbortRef.current = controller;
-            const response = await fetch("/api/interview/tts", {
+            const response = await apiRaw(sessionId ? `/sessions/${sessionId}/tts` : "/speech/tts", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ text: chunk, interviewer }),
+              json: { text: chunk, interviewer },
               signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
+              fallback: "Dedicated voice failed.",
             });
-            if (!response.ok) {
-              const data = await response.json().catch(() => ({}));
-              throw new Error(data.error || `Dedicated voice failed (${response.status}).`);
-            }
             const audio = await response.arrayBuffer();
             if (generation !== generationRef.current) return;
             setEngine("unrealspeech");
@@ -481,7 +480,7 @@ export function useInterviewerSpeech(frameRef: { current: SpeechFrame }, intervi
       frameRef.current.engine = "browser";
       await speakViaBrowser(text.trim());
     },
-    [cancel, frameRef, playHeadTTSAudio, speakViaBrowser, interviewer, voice]
+    [cancel, frameRef, playHeadTTSAudio, speakViaBrowser, interviewer, voice, sessionId]
   );
 
   useEffect(() => {

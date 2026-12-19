@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { api } from "@/lib/api-client";
 import { KeyRound, Loader2, UserCog } from "lucide-react";
 
 interface AccountFormProps {
@@ -44,13 +45,11 @@ export function AccountForm({ initialName, initialUsername, initialPasswordEnabl
 
     setSaving(true);
     try {
-      const res = await fetch("/api/me/account", {
+      const data = await api<{ passwordEnabled?: boolean }>("/me/account", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        json: body,
+        fallback: "Could not update your account.",
       });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || "Could not update your account.");
       setPasswordEnabled(Boolean(data.passwordEnabled));
       setCurrentPassword("");
       setNewPassword("");

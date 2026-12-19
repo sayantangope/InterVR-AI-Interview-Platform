@@ -50,3 +50,11 @@ export const gradingJson = (over: Record<string, unknown> = {}) => ({
 
 export const LONG_ANSWER =
   "I would use a React context with a reducer because it keeps the state predictable, avoids prop drilling, and makes the updates easy to test in isolation across the whole application.";
+
+/** Route context for handlers without path params / with an `[id]` param (Next passes params as a Promise). */
+export const noParams = { params: Promise.resolve({}) };
+export const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
+
+export function getRequest(url: string, headers: Record<string, string> = {}) {
+  return new NextRequest(`http://localhost${url}`, { headers });
+}

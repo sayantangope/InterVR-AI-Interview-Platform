@@ -27,7 +27,7 @@ export default function InterviewRoomPage() {
   const machine = useInterviewMachine();
   const { state, legacyPhase: phase } = machine;
   const recording = useAnswerRecording();
-  const stage = useInterviewerStage(state.session?.interviewer, phase);
+  const stage = useInterviewerStage(state.session?.interviewer, phase, sessionId);
   const lock = useIntegrityLock(phase, stage.speech.cancel);
   const proctor = useIntegrityReporting(phase, sessionId);
   const elapsedSeconds = useElapsedTimer(state.phase);

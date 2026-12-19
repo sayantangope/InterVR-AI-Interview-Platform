@@ -39,6 +39,24 @@ Two ready-made modes pick their settings from one env file each (values from tha
 
 Next.js allows one dev server per project folder, so stop one before starting the other. Both use port 3000 (set `PORT` to change it; the bucket's CORS only allows `http://localhost:3000`).
 
+## API and code layout
+
+All endpoints live under `/api/v1` (plus the public `GET /api/health` and the signed `POST /api/webhooks/clerk`). Every handler does guard -> Zod validation -> module service, and answers `{ "data": ... }` or `{ "error": { "code", "message", "retryable" } }`. Raw database and provider errors are never returned. Each response carries an `x-request-id` header, and the same id (plus `sessionId` where there is one) is on every server log line. Logs are JSON (pino) and never contain transcripts, answers, code, resumes or other personal data. Set `LOG_LEVEL` to change verbosity.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET/PATCH /me/profile`, `PATCH /me/account` | Profile and account |
+| `POST /resumes/upload-url`, `PUT /resumes/{id}/file` (local driver only), `POST /resumes/{id}/parse` | Resume upload and parsing |
+| `GET/POST /sessions`, `GET /sessions/{id}` | Create and read sessions |
+| `POST /sessions/{id}/questions` | Generate questions (only while `pending` or `failed`) |
+| `POST /sessions/{id}/turns` | Submit an answer; send an `Idempotency-Key` header |
+| `POST /sessions/{id}/stt`, `/tts`, `/code-analysis`, `/integrity-events` | Interview helpers |
+| `POST /sessions/{id}/complete` | End the interview and build the report |
+| `GET /reports/{id}` | Report and breakdown |
+| `GET/POST /speech/tts` | Voice check and session-less speech (interviewer preview) |
+
+Server logic is split into modules in `src/modules/<module>/`: `service.ts` (the only file other code imports), `repo.ts` (database access, private to the module) and `schemas.ts` (Zod request schemas). `eslint-plugin-boundaries` enforces this in `pnpm lint`: modules import each other only through `service.ts`, routes and pages use `service.ts` and `schemas.ts`, client code never imports modules, and only `repo.ts` uses the Mongoose models. Configuration is read only through `getEnv()` in `src/lib/env.ts`, which validates the environment with Zod (`process.env` is banned elsewhere in `src/`).
+
 ## Auth (Clerk)
 
 Sign-in is Clerk with Google only. Pages `/dashboard`, `/interview`, `/report`, `/profile` and `/onboarding` are protected by `src/proxy.ts`; API routes use the guards in `src/lib/auth/guards.ts` and answer JSON 401/403/404. A server layout sends users whose profile has `onboardingCompleted: false` to `/onboarding`.
@@ -50,7 +68,7 @@ Sign-in is Clerk with Google only. Pages `/dashboard`, `/interview`, `/report`, 
 
 ## File storage (Amazon S3)
 
-Resumes are uploaded in two steps: `POST /api/resumes/upload-url` (the server picks the key `resumes/<userId>/<uuid>.pdf`) and then a direct `PUT` to a presigned URL (5 minutes, content type and length signed). With `STORAGE_DRIVER=local` (default) the same flow uses `PUT /api/resumes/<id>/file` and files go to `LOCAL_UPLOAD_DIR`; no AWS account is needed.
+Resumes are uploaded in two steps: `POST /api/v1/resumes/upload-url` (the server picks the key `resumes/<userId>/<uuid>.pdf`) and then a direct `PUT` to a presigned URL (5 minutes, content type and length signed). With `STORAGE_DRIVER=local` (default) the same flow uses `PUT /api/v1/resumes/<id>/file` and files go to `LOCAL_UPLOAD_DIR`; no AWS account is needed.
 
 The bucket is defined in [`infra/`](infra) (AWS CDK, region `ap-south-1`): private, versioned, SSE-KMS, HTTPS only, CORS for the origins you list, `recordings/` expire after 30 days, and an IAM user `intervr-local-dev` limited to `resumes/` and `recordings/`. Everything is tagged `project=intervr`.
 

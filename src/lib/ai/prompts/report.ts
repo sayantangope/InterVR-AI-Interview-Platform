@@ -1,5 +1,5 @@
 import "server-only";
-import type { CandidateContext } from "@/modules/interview-session/context";
+import type { CandidateContext } from "./shared";
 import { untrustedRule, wrapUntrusted, type BuiltPrompt } from "./shared";
 
 export const PROMPT_VERSION = "report-v1";

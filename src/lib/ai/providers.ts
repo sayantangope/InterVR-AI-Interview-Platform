@@ -2,7 +2,7 @@ import "server-only";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateObject } from "ai";
 import type { ZodType } from "zod";
-import { GEMINI_MODEL } from "@/lib/ai-model";
+import { getEnv } from "@/lib/env";
 import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
 import { CircuitBreaker } from "./breaker";
 import { isTransientProviderError, withRetry, type RetryOptions } from "./retry";
@@ -72,14 +72,16 @@ function isAbortOrTimeout(error: unknown): boolean {
 
 export class GeminiProvider implements LLMProvider {
   readonly name = "gemini";
-  readonly model = GEMINI_MODEL;
+  get model(): string {
+    return getEnv().GEMINI_MODEL;
+  }
   private client?: ReturnType<typeof createGoogleGenerativeAI>;
 
   constructor(private readonly retryHooks: Pick<RetryOptions, "sleep" | "random" | "baseDelayMs"> = {}) {}
 
   async generateObject<T>(request: LLMRequest<T>): Promise<LLMResult<T>> {
     // Created on first use so importing this module never needs the key.
-    this.client ??= createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GEMINI_API_KEY });
+    this.client ??= createGoogleGenerativeAI({ apiKey: getEnv().GOOGLE_GEMINI_API_KEY });
     const started = performance.now();
     try {
       const result = await withRetry(
@@ -206,10 +208,8 @@ let cached: LLMProvider | undefined;
  */
 export function getLLMProvider(): LLMProvider {
   if (cached) return cached;
-  const names = [
-    process.env.LLM_PROVIDER || "gemini",
-    ...(process.env.LLM_FALLBACK_PROVIDERS ?? "").split(",").map((n) => n.trim()),
-  ].filter((n, i, all) => n && all.indexOf(n) === i);
+  const env = getEnv();
+  const names = [env.LLM_PROVIDER, ...env.LLM_FALLBACK_PROVIDERS].filter((n, i, all) => n && all.indexOf(n) === i);
   return (cached = new ResilientProvider(names.map(createProvider)));
 }
 

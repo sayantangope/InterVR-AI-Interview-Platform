@@ -1,6 +1,6 @@
 import { trusted, type Types } from "mongoose";
 import { Report, type ReportDoc } from "@/models";
-import { assertUserId, isDuplicateKeyError, toObjectId } from "../ids";
+import { assertUserId, isDuplicateKeyError, toObjectId } from "@/lib/ids";
 
 export type NewReport = Omit<ReportDoc, "sessionId" | "userId">;
 
@@ -46,4 +46,9 @@ export function listReportsForSessions(userId: string, sessionIds: Types.ObjectI
     userId: assertUserId(userId),
     sessionId: trusted({ $in: sessionIds }),
   }).lean();
+}
+
+/** Removes every report a user owns (account deletion). */
+export function deleteAllForUser(userId: string) {
+  return Report.deleteMany({ userId: assertUserId(userId) });
 }

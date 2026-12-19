@@ -39,7 +39,7 @@ export interface Question {
   grading?: GradingResult;
 }
 
-/** Session as returned by GET /api/sessions/:id. */
+/** Session as returned by GET /api/v1/sessions/:id. */
 export interface ApiSession {
   id: string;
   questions: Question[];

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api-client";
 import useVideoAntiCheat from "@/hooks/useVideoAntiCheat";
 import useBrowserAntiCheat from "@/hooks/useBrowserAntiCheat";
 import { useWarningChime } from "@/hooks/useWarningChime";
@@ -49,18 +50,21 @@ export function useIntegrityReporting(phase: LegacyPhase, sessionId: string) {
 
     const interval = setInterval(() => {
       if (antiCheatStatus.isFlagged && sessionId) {
-        fetch("/api/video-anti-cheat", {
+        api(`/sessions/${sessionId}/integrity-events`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sessionId,
-            timestamp: Date.now(),
-            yaw: antiCheatStatus.yaw,
-            pitch: antiCheatStatus.pitch,
-            gazeX: antiCheatStatus.gazeX,
-            gazeY: antiCheatStatus.gazeY,
-            isFlagged: antiCheatStatus.isFlagged,
-          }),
+          json: {
+            // The server re-checks the thresholds; the client's own flag is not sent.
+            events: [
+              {
+                type: "gaze",
+                timestamp: Date.now(),
+                yaw: antiCheatStatus.yaw,
+                pitch: antiCheatStatus.pitch,
+                gazeX: antiCheatStatus.gazeX,
+                gazeY: antiCheatStatus.gazeY,
+              },
+            ],
+          },
         }).catch((err) =>
           console.error("Failed to report anti-cheat event", err),
         );
@@ -80,12 +84,8 @@ export function useIntegrityReporting(phase: LegacyPhase, sessionId: string) {
       if (newEvents.length === 0 || !sessionId) return;
 
       try {
-        const res = await fetch("/api/browser-anti-cheat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId, newEvents }),
-        });
-        if (res.ok) lastFlushedEventIndexRef.current = allEvents.length;
+        await api(`/sessions/${sessionId}/integrity-events`, { method: "POST", json: { events: newEvents } });
+        lastFlushedEventIndexRef.current = allEvents.length;
       } catch (err) {
         console.error("[BrowserAntiCheat] Flush failed:", err);
       }
@@ -105,13 +105,9 @@ export function useIntegrityReporting(phase: LegacyPhase, sessionId: string) {
     const all = eventsRef.current;
     const pending = all.slice(lastFlushedEventIndexRef.current);
     if (pending.length === 0) return;
-    await fetch("/api/browser-anti-cheat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, newEvents: pending }),
-    })
-      .then((r) => {
-        if (r.ok) lastFlushedEventIndexRef.current = all.length;
+    await api(`/sessions/${sessionId}/integrity-events`, { method: "POST", json: { events: pending } })
+      .then(() => {
+        lastFlushedEventIndexRef.current = all.length;
       })
       .catch(() => {});
   }, [sessionId]);

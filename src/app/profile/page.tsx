@@ -1,14 +1,13 @@
 import { currentUser } from "@clerk/nextjs/server";
 import { AccountForm } from "@/components/AccountForm";
 import { requireOnboardedUser } from "@/lib/auth/page-guards";
-import { getLatestResume } from "@/modules/profile-resume/repo";
-import { toClientProfile } from "@/modules/profile-resume/serializers";
+import { getProfileView } from "@/modules/profile-resume/service";
 import { ProfileForm } from "@/components/ProfileForm";
 import AnalyticsGrid from "@/components/AnalyticsGrid";
 
 export default async function ProfilePage() {
-  const { userId, profile } = await requireOnboardedUser();
-  const userDetails = toClientProfile(profile, await getLatestResume(userId));
+  const { userId } = await requireOnboardedUser();
+  const userDetails = await getProfileView(userId);
   const clerkUser = await currentUser();
 
   return (

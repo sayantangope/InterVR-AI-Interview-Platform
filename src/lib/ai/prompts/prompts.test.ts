@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { stubServerOnly } from "@/test/stub-server-only";
-import type { CandidateContext } from "@/modules/interview-session/context";
+import type { CandidateContext } from "./shared";
 
 stubServerOnly();
 

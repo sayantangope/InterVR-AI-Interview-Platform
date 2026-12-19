@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import toast from "react-hot-toast";
+import { api, ApiError } from "@/lib/api-client";
 import { normalizeStatus } from "@/lib/interview/status";
 
 interface ProfileView {
@@ -48,18 +49,21 @@ export default function AnalyticsGrid() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [profileRes, sessionsRes] = await Promise.all([
-          fetch("/api/me/profile"),
-          fetch("/api/sessions"),
+        const [profileRes, sessionsRes] = await Promise.allSettled([
+          api<{ profile: any }>("/me/profile"),
+          api<{ sessions: SessionView[] }>("/sessions"),
         ]);
-        if (profileRes.status === 401 || sessionsRes.status === 401) {
+        const signedOut = [profileRes, sessionsRes].some(
+          (r) => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401,
+        );
+        if (signedOut) {
           router.push("/login");
           return;
         }
-        if (!sessionsRes.ok) throw new Error("Failed to load sessions");
+        if (sessionsRes.status === "rejected") throw new Error("Failed to load sessions");
 
-        if (profileRes.ok) setUserData((await profileRes.json()).profile);
-        const sessData: SessionView[] = (await sessionsRes.json()).sessions;
+        if (profileRes.status === "fulfilled") setUserData(profileRes.value.profile);
+        const sessData: SessionView[] = sessionsRes.value.sessions;
 
         // Calculate Stats
         const completedMocks =
