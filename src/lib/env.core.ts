@@ -37,9 +37,12 @@ export const envSchema = z
     // Database
     MONGODB_URI: z.string().trim().min(1),
     MONGODB_DB: optional(),
-    // Clerk
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().trim().min(1),
-    CLERK_SECRET_KEY: z.string().trim().min(1),
+    MONGODB_MAX_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(100), 10),
+    /** "web" = the Next.js app; "worker" = an AWS Lambda running src/jobs (no Clerk, no browser keys). */
+    APP_RUNTIME: withDefault(z.enum(["web", "worker"]), "web"),
+    // Clerk (web only; checked below)
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: optional(),
+    CLERK_SECRET_KEY: optional(),
     CLERK_WEBHOOK_SIGNING_SECRET: optional(),
     // Storage
     STORAGE_DRIVER: withDefault(z.enum(["local", "s3"]), "local"),
@@ -49,6 +52,10 @@ export const envSchema = z
     // Background jobs (PRD 3): inline = run in-process, sqs = publish to Amazon SQS
     JOBS_MODE: withDefault(z.enum(["inline", "sqs"]), "inline"),
     JOBS_QUEUE_URL: optional(),
+    // Email (PRD 3): console = print to the terminal, ses = Amazon SES
+    EMAIL_DRIVER: withDefault(z.enum(["console", "ses"]), "console"),
+    SES_FROM_EMAIL: optional(),
+    NEXT_PUBLIC_APP_URL: optional(),
     // AI providers
     LLM_PROVIDER: withDefault(z.string().trim().min(1), "gemini"),
     LLM_FALLBACK_PROVIDERS: csv,
@@ -68,6 +75,14 @@ export const envSchema = z
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER === "s3" && !env.S3_BUCKET) {
       ctx.addIssue({ code: "custom", path: ["S3_BUCKET"], message: "required when STORAGE_DRIVER=s3" });
+    }
+    if (env.APP_RUNTIME === "web") {
+      for (const name of ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"] as const) {
+        if (!env[name]) ctx.addIssue({ code: "custom", path: [name], message: "required for the web app" });
+      }
+    }
+    if (env.EMAIL_DRIVER === "ses" && !env.SES_FROM_EMAIL) {
+      ctx.addIssue({ code: "custom", path: ["SES_FROM_EMAIL"], message: "required when EMAIL_DRIVER=ses" });
     }
     if (env.JOBS_MODE === "sqs" && !env.JOBS_QUEUE_URL) {
       ctx.addIssue({ code: "custom", path: ["JOBS_QUEUE_URL"], message: "required when JOBS_MODE=sqs" });
