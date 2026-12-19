@@ -14,7 +14,7 @@ AI mock-interview platform. A 3D avatar interviewer asks questions tailored to y
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 + shadcn/ui, Vercel AI SDK with Gemini, AssemblyAI (STT), Unreal Speech (TTS), three.js / react-three-fiber (avatar), MediaPipe, Monaco.
 
-**Target stack (migration in progress, see [docs/PRD.md](docs/PRD.md) sections 3-4):** MongoDB Atlas + Mongoose, Clerk (Google sign-in), and AWS for the rest (S3, CloudFront, SES, SQS + Step Functions + Lambda, Amplify Hosting, CloudWatch, CDK), region `ap-south-1`. Supabase has been removed: auth is Clerk and data is MongoDB. File storage is a local-disk driver (`STORAGE_DRIVER=local`) until S3 lands.
+**Target stack (migration in progress, see [docs/PRD.md](docs/PRD.md) sections 3-4):** MongoDB Atlas + Mongoose, Clerk (Google sign-in), and AWS for the rest (S3, CloudFront, SES, SQS + Step Functions + Lambda, Amplify Hosting, CloudWatch, CDK), region `ap-south-1`. Supabase has been removed: auth is Clerk and data is MongoDB. File storage is a local-disk driver (`STORAGE_DRIVER=local`, the default) or a private Amazon S3 bucket (`STORAGE_DRIVER=s3`).
 
 ## Architecture
 
@@ -38,6 +38,30 @@ Sign-in is Clerk with Google only. Pages `/dashboard`, `/interview`, `/report`, 
 2. Copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from *API keys* into `.env.local`. Keep `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/login` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/signup`.
 3. Webhook: *Webhooks > Add endpoint* with URL `https://<host>/api/webhooks/clerk`, subscribed to `user.created`, `user.updated`, `user.deleted`. Put its signing secret in `CLERK_WEBHOOK_SIGNING_SECRET`.
 4. Locally, expose the dev server with a tunnel (for example `ngrok http 3000`) and use its URL for the endpoint; the dashboard's *Testing* tab can send sample events. Without a tunnel the profile is created on first visit by `getOrCreateProfile` (the webhook is still needed for updates and deletes).
+
+## File storage (Amazon S3)
+
+Resumes are uploaded in two steps: `POST /api/resumes/upload-url` (the server picks the key `resumes/<userId>/<uuid>.pdf`) and then a direct `PUT` to a presigned URL (5 minutes, content type and length signed). With `STORAGE_DRIVER=local` (default) the same flow uses `PUT /api/resumes/<id>/file` and files go to `LOCAL_UPLOAD_DIR`; no AWS account is needed.
+
+The bucket is defined in [`infra/`](infra) (AWS CDK, region `ap-south-1`): private, versioned, SSE-KMS, HTTPS only, CORS for the origins you list, `recordings/` expire after 30 days, and an IAM user `intervr-local-dev` limited to `resumes/` and `recordings/`. Everything is tagged `project=intervr`.
+
+```bash
+cd infra && npm install
+npx cdk diff   --profile <admin-profile>            # preview
+npx cdk bootstrap aws://<account>/ap-south-1 --profile <admin-profile>   # once per account/region
+npx cdk deploy IntervrStorage --profile <admin-profile>
+# Allow another browser origin (for example production):
+npx cdk deploy IntervrStorage -c allowedOrigins=http://localhost:3000,https://app.example.com --profile <admin-profile>
+```
+
+To use S3 locally, create an access key for the dev user and store it in its own CLI profile (never in the repo):
+
+```bash
+aws iam create-access-key --user-name intervr-local-dev --profile <admin-profile>
+aws configure --profile intervr-app          # paste the key, region ap-south-1
+```
+
+Then set in `.env.local`: `STORAGE_DRIVER=s3`, `S3_BUCKET=<BucketName output>`, `AWS_REGION=ap-south-1`, `AWS_PROFILE=intervr-app`. In AWS, leave `AWS_PROFILE` unset and give the app an IAM role instead.
 
 ## Environment variables
 
