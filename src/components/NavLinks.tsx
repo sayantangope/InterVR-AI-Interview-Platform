@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
+import { User as UserIcon } from "lucide-react";
 import { ModeToggle } from "./ModeToggle";
 
 interface NavLinksProps {
@@ -33,7 +34,16 @@ export function NavLinks({ isSignedIn }: NavLinksProps) {
               Profile
             </Link>
           )}
-          <UserButton />
+          {/* Clerk's "Manage account" is hidden: profile and account updates live on /profile. */}
+          <UserButton
+            appearance={{
+              elements: { userButtonPopoverActionButton__manageAccount: "hidden" },
+            }}
+          >
+            <UserButton.MenuItems>
+              <UserButton.Link label="Profile" labelIcon={<UserIcon className="h-4 w-4" />} href="/profile" />
+            </UserButton.MenuItems>
+          </UserButton>
         </>
       ) : (
         <>
