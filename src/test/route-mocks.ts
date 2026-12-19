@@ -20,6 +20,10 @@ export function mockRouteEnv() {
     reject: null as unknown,
     updates: [] as { userId: string; params: Record<string, unknown> }[],
     verifyCalls: 0,
+    /** Clerk user ids passed to users.deleteUser, in order. */
+    deleted: [] as string[],
+    /** Thrown by users.deleteUser when set (e.g. `{ clerkError: true, status: 404 }`). */
+    deleteError: null as unknown,
   };
   stub("server-only", { default: {} });
   stub("@clerk/nextjs/server", {
@@ -30,6 +34,11 @@ export function mockRouteEnv() {
         verifyPassword: async () => {
           clerk.verifyCalls++;
           return { verified: clerk.passwordOk };
+        },
+        deleteUser: async (userId: string) => {
+          if (clerk.deleteError) throw clerk.deleteError;
+          clerk.deleted.push(userId);
+          return { id: userId, deleted: true };
         },
         updateUser: async (userId: string, params: Record<string, unknown>) => {
           if (clerk.reject) throw clerk.reject;

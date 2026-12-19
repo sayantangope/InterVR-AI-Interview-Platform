@@ -2,13 +2,16 @@ import "server-only";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { clerkClient } from "@clerk/nextjs/server";
 import { AppError } from "@/lib/errors";
+import { getStorage } from "@/lib/storage";
 import { updateProfile } from "../profile-resume/service";
 import { AccountError, updateAccount as updateClerkAccount } from "./clerk-account";
+import { deleteAccount } from "./delete-account";
+import { deleteAllUserData } from "./delete-user-data";
 import { exportAllUserData, type ClerkAccountInfo } from "./export-user-data";
 import type { AccountUpdate } from "./schemas";
 
 export { handleClerkWebhook } from "./clerk-webhook";
-export { deleteAllUserData } from "./delete-user-data";
+export { deleteAllUserData };
 
 /** The caller's data as one JSON-able object (GET /me/export). */
 export async function exportMyData(userId: string) {
@@ -42,4 +45,23 @@ export async function updateAccount(userId: string, input: AccountUpdate) {
     }
     throw err;
   }
+}
+
+/**
+ * Erases the caller's account: every document, every stored file, then the
+ * Clerk user (DELETE /me). Safe to repeat after a failure.
+ */
+export async function deleteMyAccount(userId: string): Promise<void> {
+  await deleteAccount(userId, {
+    deleteData: deleteAllUserData,
+    removeFiles: (id) => getStorage().removeUserFiles(id),
+    deleteClerkUser: async (id) => {
+      try {
+        await (await clerkClient()).users.deleteUser(id);
+      } catch (err) {
+        if (isClerkAPIResponseError(err) && err.status === 404) return; // already gone
+        throw err;
+      }
+    },
+  });
 }

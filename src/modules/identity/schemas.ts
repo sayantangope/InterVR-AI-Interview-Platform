@@ -16,3 +16,8 @@ export const accountUpdateSchema = z
     message: "Nothing to update",
   });
 export type AccountUpdate = z.infer<typeof accountUpdateSchema>;
+
+/** DELETE /me body: typing the word is the "are you sure" (and an accidental-call guard). */
+export const deleteAccountSchema = z.strictObject({
+  confirm: z.literal("DELETE"),
+});
