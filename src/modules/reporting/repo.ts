@@ -1,19 +1,28 @@
 import { trusted, type Types } from "mongoose";
 import { Report, type ReportDoc } from "@/models";
-import { assertUserId, toObjectId } from "../ids";
+import { assertUserId, isDuplicateKeyError, toObjectId } from "../ids";
 
 export type NewReport = Omit<ReportDoc, "sessionId" | "userId">;
 
 /**
  * Idempotent: the first call creates the report, later calls return the
- * existing one unchanged (unique index on sessionId, P7).
+ * existing one unchanged (unique index on sessionId, P7). Two upserts racing
+ * on a missing document can make the loser hit E11000; it then returns the
+ * winner's report instead of failing.
  */
-export function createReportOnce(userId: string, sessionId: string, data: NewReport) {
-  return Report.findOneAndUpdate(
-    { sessionId: toObjectId(sessionId), userId: assertUserId(userId) },
-    { $setOnInsert: { ...data, sessionId: toObjectId(sessionId), userId } },
-    { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true },
-  ).lean();
+export async function createReportOnce(userId: string, sessionId: string, data: NewReport) {
+  try {
+    return await Report.findOneAndUpdate(
+      { sessionId: toObjectId(sessionId), userId: assertUserId(userId) },
+      { $setOnInsert: { ...data, sessionId: toObjectId(sessionId), userId } },
+      { upsert: true, returnDocument: "after", runValidators: true, setDefaultsOnInsert: true },
+    ).lean();
+  } catch (error) {
+    if (!isDuplicateKeyError(error)) throw error;
+    const existing = await getReportBySession(userId, sessionId);
+    if (!existing) throw error;
+    return existing;
+  }
 }
 
 export function getReport(userId: string, reportId: string) {

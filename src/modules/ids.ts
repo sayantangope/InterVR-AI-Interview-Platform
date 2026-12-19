@@ -20,3 +20,8 @@ export function assertUserId(userId: unknown): string {
   if (typeof userId !== "string" || !userId) throw new Error("userId is required");
   return userId;
 }
+
+/** True for MongoDB's E11000 duplicate-key error (a unique index was hit). */
+export function isDuplicateKeyError(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === 11000;
+}
