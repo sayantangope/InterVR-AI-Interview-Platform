@@ -349,7 +349,7 @@ export default function DashboardPage() {
 
       const pingStart = performance.now();
       try {
-        await fetch("/api/ping", { method: "HEAD", cache: "no-store" });
+        await fetch("/api/health", { method: "HEAD", cache: "no-store" });
         const rtt = Math.round(performance.now() - pingStart);
         if (mounted) setLatency(rtt);
       } catch {
