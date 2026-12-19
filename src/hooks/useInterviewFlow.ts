@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import type { CodeAnalysis } from "@/components/CodeSandbox";
+import { api, ApiError } from "@/lib/api-client";
 import { parseGradingResult } from "@/lib/interview/grading";
 import { isActive, nextStep, resolveResume, type ApiSession } from "@/lib/interview/machine";
 import type { useAnswerRecording } from "@/hooks/useAnswerRecording";
@@ -30,7 +32,7 @@ export function useInterviewFlow(deps: FlowDeps) {
   useEffect(() => {
     depsRef.current = deps;
   });
-  const lastAnswerRef = useRef<{ audio: Blob; transcript: string } | null>(null);
+  const lastAnswerRef = useRef<{ audio: Blob; transcript: string; key: string } | null>(null);
   const submittingRef = useRef(false);
   const advancingRef = useRef(false);
   const answerAbortRef = useRef<AbortController | null>(null);
@@ -42,14 +44,12 @@ export function useInterviewFlow(deps: FlowDeps) {
       // The server builds the integrity summary from stored events, not from the client.
       await depsRef.current.flushPendingEvents();
 
-      const res = await fetch("/api/interview/report", {
+      const data = await api<{ reportId?: string }>(`/sessions/${sessionId}/complete`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(60_000),
-        body: JSON.stringify({ sessionId }),
+        fallback: "Could not generate your report.",
       });
-      const data = await res.json();
-      if (!res.ok || !data.reportId) throw new Error(data.error || "Could not generate your report.");
+      if (!data.reportId) throw new Error("Could not generate your report.");
       send({ type: "REPORT_READY", reportId: data.reportId });
     } catch (error) {
       send({
@@ -62,12 +62,15 @@ export function useInterviewFlow(deps: FlowDeps) {
   // ── Load session ────────────────────────────────────────────────────────────
   useEffect(() => {
     const load = async () => {
-      const res = await fetch(`/api/sessions/${sessionId}`);
-      if (res.status === 401) {
-        send({ type: "LOAD_FAILED", message: "Not authenticated" });
-        return;
+      let sess: ApiSession | null = null;
+      try {
+        sess = (await api<{ session: ApiSession }>(`/sessions/${sessionId}`)).session;
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          send({ type: "LOAD_FAILED", message: "Not authenticated" });
+          return;
+        }
       }
-      const sess: ApiSession | null = res.ok ? (await res.json()).session : null;
       if (!sess || !sess.questions?.length) {
         send({ type: "LOAD_FAILED", message: "Session not found or questions missing" });
         return;
@@ -126,8 +129,9 @@ export function useInterviewFlow(deps: FlowDeps) {
     const { index, isFollowup } = depsRef.current.machine.stateRef.current;
     send({ type: "SUBMIT" });
     try {
-      const answer = retry ? lastAnswerRef.current : await depsRef.current.recording.stop();
-      if (!answer) throw new Error("No recorded answer is available. Please record again.");
+      const recorded = retry ? lastAnswerRef.current : await depsRef.current.recording.stop();
+      if (!recorded) throw new Error("No recorded answer is available. Please record again.");
+      const answer = { ...recorded, key: lastAnswerRef.current?.key ?? crypto.randomUUID() };
       lastAnswerRef.current = answer;
       let answerText = answer.transcript.trim();
 
@@ -138,12 +142,11 @@ export function useInterviewFlow(deps: FlowDeps) {
         send({ type: "TRANSCRIBING" });
         const formData = new FormData();
         formData.append("audio", answer.audio, answer.audio.type.includes("mp4") ? "answer.mp4" : "answer.webm");
-        const response = await fetch("/api/interview/stt", {
+        const data = await api<{ transcript?: unknown }>(`/sessions/${sessionId}/stt`, {
           method: "POST", body: formData,
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+          fallback: "Transcription failed. Please retry.",
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "Transcription failed. Please retry.");
         answerText = typeof data.transcript === "string" ? data.transcript.trim() : "";
         if (!answerText) throw new Error("No speech was detected. Please record your answer again.");
         lastAnswerRef.current = { ...answer, transcript: answerText };
@@ -152,14 +155,14 @@ export function useInterviewFlow(deps: FlowDeps) {
 
       // The server loads the question, rubric and candidate context itself;
       // the client only says which question and whether it is the follow-up.
-      const response = await fetch("/api/interview/grade", {
+      // One Idempotency-Key per recorded answer, reused on retry, so a repeat never adds a second attempt.
+      const data = await api<{ grading: unknown }>(`/sessions/${sessionId}/turns`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, questionIndex: index, answer: answerText, isFollowup }),
+        headers: { "Idempotency-Key": answer.key },
+        json: { questionIndex: index, answer: answerText, isFollowup },
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(40_000)]),
+        fallback: "Grading failed. Please retry.",
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Grading failed. Please retry.");
       const result = parseGradingResult(data.grading);
       if (controller.signal.aborted) return;
       send({ type: "GRADED", grading: result });
@@ -210,14 +213,10 @@ export function useInterviewFlow(deps: FlowDeps) {
   const submitCode = useCallback(async (code: string, language: string) => {
     send({ type: "CODE_ANALYSIS_STARTED" });
     try {
-      const res = await fetch("/api/interview/analyze-code", {
+      const data = await api<{ analysis: CodeAnalysis }>(`/sessions/${sessionId}/code-analysis`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          sessionId, questionIndex: depsRef.current.machine.stateRef.current.index, code, language,
-        }),
+        json: { questionIndex: depsRef.current.machine.stateRef.current.index, code, language },
       });
-      const data = await res.json();
       send({ type: "CODE_ANALYZED", analysis: data.analysis });
 
       // A counter-question is asked aloud and answered like a follow-up.

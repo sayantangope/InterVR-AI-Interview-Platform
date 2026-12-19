@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
 import type { Types } from "mongoose";
-import { describeError, forbidden, notFound, unauthenticated } from "@/lib/errors";
+import { forbidden, notFound, unauthenticated } from "@/lib/errors";
 import { toObjectId } from "@/lib/ids";
 
 export interface GuardDeps<S extends { userId: string }> {
@@ -37,27 +36,4 @@ export function makeGuards<S extends { userId: string }>(deps: GuardDeps<S>) {
   }
 
   return { requireUser, requireSessionOwner };
-}
-
-/** Safe 4xx JSON for validation failures a route detects itself. */
-export function jsonError(status: 400 | 404 | 409 | 413 | 415, message: string, code = "bad_request") {
-  return NextResponse.json({ error: message, code }, { status });
-}
-
-/**
- * Legacy `{ error: string, code }` body, used until the routes move to /api/v1
- * and the PRD envelope (errors.ts). Never leaks database or provider messages (P27).
- */
-export function toErrorResponse(err: unknown): NextResponse {
-  const info = describeError(err);
-  if (!info.expected) {
-    // Log only the error type: messages can contain personal data.
-    const status = (err as { statusCode?: number } | null)?.statusCode;
-    console.error(
-      "Unhandled API error:",
-      err instanceof Error ? err.name : typeof err,
-      status ? `(provider status ${status})` : "",
-    );
-  }
-  return NextResponse.json({ error: info.message, code: info.code }, { status: info.status });
 }

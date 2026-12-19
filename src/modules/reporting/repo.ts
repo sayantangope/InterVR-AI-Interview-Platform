@@ -47,3 +47,8 @@ export function listReportsForSessions(userId: string, sessionIds: Types.ObjectI
     sessionId: trusted({ $in: sessionIds }),
   }).lean();
 }
+
+/** Removes every report a user owns (account deletion). */
+export function deleteAllForUser(userId: string) {
+  return Report.deleteMany({ userId: assertUserId(userId) });
+}

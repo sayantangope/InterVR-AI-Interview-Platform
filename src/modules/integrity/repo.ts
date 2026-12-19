@@ -43,3 +43,8 @@ export async function summarize(userId: string, sessionId: string) {
   const gazeFlags = count(...GAZE_TYPES);
   return { tabSwitches, blurs, pastes, gazeFlags, flagged: tabSwitches >= 1 || pastes >= 1 };
 }
+
+/** Removes every event a user owns (account deletion). */
+export function deleteAllForUser(userId: string) {
+  return IntegrityEvent.deleteMany({ userId: assertUserId(userId) });
+}

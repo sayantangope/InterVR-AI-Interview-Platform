@@ -1,5 +1,7 @@
 import { trusted } from "mongoose";
 import { InterviewSession, type SessionStatus } from "@/models";
+
+export type { SessionStatus };
 import { assertUserId, toObjectId } from "@/lib/ids";
 
 export interface GradingInput {
@@ -217,4 +219,12 @@ export async function setCodeAnalysis(
     },
   );
   return res.modifiedCount === 1;
+}
+
+/** A session as loaded for its owner (lean document). */
+export type SessionRecord = NonNullable<Awaited<ReturnType<typeof getSession>>>;
+
+/** Removes every session a user owns (account deletion). */
+export function deleteAllForUser(userId: string) {
+  return InterviewSession.deleteMany({ userId: assertUserId(userId) });
 }

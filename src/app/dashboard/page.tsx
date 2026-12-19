@@ -29,6 +29,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { api, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -173,19 +174,22 @@ export default function DashboardPage() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [profileRes, sessionsRes] = await Promise.all([
-          fetch("/api/me/profile"),
-          fetch("/api/sessions"),
+        const [profileRes, sessionsRes] = await Promise.allSettled([
+          api<{ profile: any }>("/me/profile"),
+          api<{ sessions: any[] }>("/sessions"),
         ]);
-        if (profileRes.status === 401 || sessionsRes.status === 401) {
+        const signedOut = [profileRes, sessionsRes].some(
+          (r) => r.status === "rejected" && r.reason instanceof ApiError && r.reason.status === 401,
+        );
+        if (signedOut) {
           router.push("/login");
           return;
         }
-        if (!sessionsRes.ok) throw new Error("Failed to load sessions");
+        if (sessionsRes.status === "rejected") throw new Error("Failed to load sessions");
 
         // Profile and recent sessions (each with its report score, if any)
-        if (profileRes.ok) setUserData((await profileRes.json()).profile);
-        const sessData: any[] = (await sessionsRes.json()).sessions;
+        if (profileRes.status === "fulfilled") setUserData(profileRes.value.profile);
+        const sessData: any[] = sessionsRes.value.sessions;
 
         // Map sessions to UI format
         const mappedInterviews = (sessData || []).map((sess: any) => {
@@ -272,36 +276,27 @@ export default function DashboardPage() {
     setIsStarting(true);
     void preloadInterviewer(interviewer);
     try {
-      const createRes = await fetch("/api/sessions", {
+      const created = await api<{ sessionId: string }>("/sessions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        json: {
           topics: selectedTopics,
           difficulty,
           duration,
           tone,
           interviewer,
-        }),
+        },
+        fallback: "Failed to create session",
       });
-      const created = await createRes.json().catch(() => null);
-      if (!createRes.ok || !created?.sessionId)
-        throw new Error(created?.error || "Failed to create session");
-      const session = { id: created.sessionId as string };
+      const session = { id: created.sessionId };
 
       toast.loading("Generating interview questions...", {
         id: "gen-questions",
       });
 
-      const genResponse = await fetch("/api/generate-questions", {
+      await api(`/sessions/${session.id}/questions`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId: session.id }),
+        fallback: "Failed to generate questions",
       });
-
-      if (!genResponse.ok) {
-        const errData = await genResponse.json();
-        throw new Error(errData.error || "Failed to generate questions");
-      }
 
       toast.success("Interview ready! Entering room...", {
         id: "gen-questions",
@@ -391,14 +386,9 @@ export default function DashboardPage() {
     if (!userData?.resume_id) return;
     setIsRetryingParse(true);
     try {
-      const res = await fetch("/api/process-resume", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resumeId: userData.resume_id }),
-      });
-      if (!res.ok) throw new Error("parse failed");
-      const profile = await fetch("/api/me/profile");
-      if (profile.ok) setUserData((await profile.json()).profile);
+      await api(`/resumes/${userData.resume_id}/parse`, { method: "POST" });
+      const profile = await api<{ profile: any }>("/me/profile").catch(() => null);
+      if (profile) setUserData(profile.profile);
       toast.success("Resume parsed.");
     } catch {
       toast.error("Could not parse your resume. Please try again.");

@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { verifyWebhook } from "@clerk/nextjs/webhooks";
 import { connectDb } from "@/lib/db";
 import { getStorage } from "@/lib/storage";
-import { handleClerkWebhook } from "@/modules/profile-resume/clerk-webhook";
+import { handleClerkWebhook } from "@/modules/identity/service";
 
 // Public route (no session): authenticity comes from the signature, checked
 // with CLERK_WEBHOOK_SIGNING_SECRET by verifyWebhook.

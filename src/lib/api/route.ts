@@ -53,3 +53,14 @@ export function withRoute<P extends Params = Params>(
     });
   };
 }
+
+/** The JSON body, or null if it is missing or malformed (Zod then rejects it with a 400). */
+export function readJson(req: Request): Promise<unknown> {
+  return req.json().catch(() => null);
+}
+
+/** The `Idempotency-Key` header if it is a sane token, otherwise null (the server makes its own). */
+export function idempotencyKey(req: Request): string | null {
+  const value = req.headers.get("idempotency-key")?.trim();
+  return value && /^[\w.:-]{1,128}$/.test(value) ? value : null;
+}

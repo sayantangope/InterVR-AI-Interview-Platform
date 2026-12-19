@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { api, ApiError } from "@/lib/api-client";
 import {
     Trophy, TrendingUp, TrendingDown, Star, Clock,
     MessageSquare, ChevronDown, ChevronUp, Loader2, ArrowLeft,
@@ -20,15 +21,15 @@ export default function ReportPage() {
 
     useEffect(() => {
         const load = async () => {
-            const res = await fetch(`/api/reports/${reportId}`);
-            if (res.status === 401) {
-                router.push("/login");
-                return;
-            }
-            if (res.ok) {
-                const data = await res.json();
+            try {
+                const data = await api<{ report: any; session: any }>(`/reports/${reportId}`);
                 setReport(data.report);
                 setSession(data.session);
+            } catch (err) {
+                if (err instanceof ApiError && err.status === 401) {
+                    router.push("/login");
+                    return;
+                }
             }
             setLoading(false);
         };
