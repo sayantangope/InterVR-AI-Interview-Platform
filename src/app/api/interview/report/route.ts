@@ -5,7 +5,7 @@ import { getLLMProvider } from "@/lib/ai/providers";
 import { RECOMMENDATIONS, reportSchema } from "@/lib/ai/schemas";
 import { jsonError, requireSessionOwner, toErrorResponse } from "@/lib/auth/guards";
 import { loadCandidateContext } from "@/modules/interview-session/context";
-import { transitionStatus } from "@/modules/interview-session/repo";
+import { claimForReport, transitionStatus } from "@/modules/interview-session/repo";
 import { summarize } from "@/modules/integrity/repo";
 import { buildBreakdown } from "@/modules/reporting/breakdown";
 import { createReportOnce, getReportBySession } from "@/modules/reporting/repo";
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
     // One report per session: a repeat call returns the existing report (P7).
     const existing = await getReportBySession(userId, sessionId);
     if (existing) {
-      await transitionStatus(userId, sessionId, ["grading"], "completed");
+      await transitionStatus(userId, sessionId, ["grading", "report_failed"], "completed");
       return NextResponse.json({ reportId: String(existing._id) });
     }
 
@@ -37,11 +37,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Claim the session so two requests can't generate two reports. completedAt
-    // is set BEFORE the duration is computed (P6) and kept on a retry.
+    // is stored with the 'grading' status BEFORE the duration is computed (P6)
+    // and kept on a retry. A session stuck in 'grading' is reclaimed once stale.
     const completedAt = session.completedAt ?? new Date();
-    const ok = await transitionStatus(userId, sessionId, ["ready", "live", "report_failed"], "grading", {
-      completedAt,
-    });
+    const ok = await claimForReport(userId, sessionId, completedAt);
     if (!ok) {
       return jsonError(409, "Your report is already being generated. Please wait a moment.", "conflict");
     }
@@ -70,7 +69,12 @@ export async function POST(request: NextRequest) {
       questionsAnswered: breakdown.length,
     } as Parameters<typeof createReportOnce>[2]);
 
-    await transitionStatus(userId, sessionId, ["grading"], "completed");
+    // The report is saved: from here a failure must never mark the session
+    // report_failed. A later call finds the report and completes the session.
+    claimed = undefined;
+    await transitionStatus(userId, sessionId, ["grading"], "completed").catch(() => {
+      console.error("report: could not mark the session completed; a repeat request will");
+    });
     return NextResponse.json({ reportId: String(report!._id) });
   } catch (error) {
     if (claimed) {
