@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { z } from "zod";
+import { GEMINI_MODEL } from "@/lib/ai-model";
 import { jsonError, requireSessionOwner, toErrorResponse } from "@/lib/auth/guards";
 import { parseModelJson } from "@/lib/model-output";
 import {
@@ -65,7 +66,7 @@ Each question must have: id (number), question (string), category (conceptual|pr
 // Use Gemini via Vercel AI SDK
 async function generateQuestions(prompt: string, count: number): Promise<NewQuestionInput[]> {
   const { text } = await generateText({
-    model: google("gemini-2.5-flash"),
+    model: google(GEMINI_MODEL),
     prompt,
   });
   const list = parseModelJson(

@@ -78,7 +78,12 @@ export function toErrorResponse(err: unknown): NextResponse {
     );
   }
   // Log only the error type: messages can contain personal data.
-  console.error("Unhandled API error:", err instanceof Error ? err.name : typeof err);
+  const status = (err as { statusCode?: number } | null)?.statusCode;
+  console.error(
+    "Unhandled API error:",
+    err instanceof Error ? err.name : typeof err,
+    status ? `(provider status ${status})` : "",
+  );
   return NextResponse.json(
     { error: "Something went wrong. Please try again.", code: "internal" },
     { status: 500 },

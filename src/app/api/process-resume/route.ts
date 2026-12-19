@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { z } from "zod";
+import { GEMINI_MODEL } from "@/lib/ai-model";
 import { connectDb } from "@/lib/db";
 import { requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { getStorage, isResumeKeyOwnedBy } from "@/lib/storage";
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
         const pdfBase64 = (await getStorage().get(resume.storageKey)).toString("base64");
 
         // 3. Send to Gemini for extraction
-        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+        const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
 
         const result = await model.generateContent([
             { text: EXTRACTION_PROMPT },

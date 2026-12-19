@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { z } from "zod";
+import { GEMINI_MODEL } from "@/lib/ai-model";
 import { jsonError, requireSessionOwner, toErrorResponse } from "@/lib/auth/guards";
 import { parseModelJson } from "@/lib/model-output";
 import { loadCandidateContext } from "@/modules/interview-session/context";
@@ -97,7 +98,7 @@ Rules:
 - Be fair for the candidate's level (${ctx.year_of_study || "student"})`;
 
         const { text } = await generateText({
-            model: google("gemini-2.5-flash"),
+            model: google(GEMINI_MODEL),
             prompt,
         });
 

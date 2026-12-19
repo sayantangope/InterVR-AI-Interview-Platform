@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { z } from "zod";
+import { GEMINI_MODEL } from "@/lib/ai-model";
 import { jsonError, requireSessionOwner, toErrorResponse } from "@/lib/auth/guards";
 import { ModelOutputError } from "@/lib/model-output";
 import { parseGradingResult, toStoredGrading } from "@/lib/interview/grading";
@@ -17,7 +18,6 @@ const google = createGoogleGenerativeAI({
   apiKey: process.env.GOOGLE_GEMINI_API_KEY,
 });
 
-const MODEL = "gemini-2.5-flash";
 const PROMPT_VERSION = "grade-v2";
 
 // The client says WHICH question it answered; the question text, rubric and
@@ -103,10 +103,9 @@ Return this exact JSON structure:
 
     const started = performance.now();
     const { text } = await generateText({
-      model: google(MODEL),
+      model: google(GEMINI_MODEL),
       prompt,
       maxRetries: 0,
-      providerOptions: { google: { thinkingConfig: { thinkingBudget: 0 } } },
       abortSignal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]),
     });
 
@@ -127,7 +126,7 @@ Return this exact JSON structure:
     }
 
     const stored = toStoredGrading(grading, {
-      model: MODEL,
+      model: GEMINI_MODEL,
       promptVersion: PROMPT_VERSION,
       latencyMs: Math.round(performance.now() - started),
     });
