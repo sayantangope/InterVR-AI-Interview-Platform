@@ -80,10 +80,27 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "Resume not found.", code: "not_found" }, { status: 404 });
         }
         owner = { userId, resumeId };
-        await setResumeStatus(userId, resumeId, "processing");
 
-        // 2. Read the PDF through the storage layer
-        const pdfBase64 = (await getStorage().get(resume.storageKey)).toString("base64");
+        // 2. Read the PDF through the storage layer. The upload goes straight to
+        //    the store, so check here that it finished and really is a PDF.
+        const pdf = await getStorage().get(resume.storageKey).catch(() => null);
+        if (!pdf) {
+            owner = undefined; // nothing to mark failed: the upload never completed
+            return NextResponse.json(
+                { error: "Your resume upload did not finish. Please upload it again.", code: "not_uploaded" },
+                { status: 409 },
+            );
+        }
+        if (pdf.subarray(0, 5).toString("latin1") !== "%PDF-") {
+            await setResumeStatus(userId, resumeId, "failed");
+            owner = undefined;
+            return NextResponse.json(
+                { error: "That file is not a PDF. Please upload your resume as a PDF.", code: "unsupported_type" },
+                { status: 415 },
+            );
+        }
+        await setResumeStatus(userId, resumeId, "processing");
+        const pdfBase64 = pdf.toString("base64");
 
         // 3. Send to Gemini for extraction
         const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
