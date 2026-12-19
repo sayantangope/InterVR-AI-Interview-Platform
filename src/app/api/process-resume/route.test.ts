@@ -6,9 +6,10 @@ import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { Resume } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
-import { mockRouteEnv } from "@/test/route-mocks";
+import { mockLlm, mockRouteEnv } from "@/test/route-mocks";
 
 const env = mockRouteEnv();
+const llm = mockLlm();
 let uploadDir: string;
 before(async () => {
   uploadDir = await mkdtemp(path.join(os.tmpdir(), "intervr-parse-"));
@@ -77,5 +78,42 @@ test("415 and 'failed' when the stored file is not a PDF (the store cannot check
   const { POST } = await import("./route");
   const res = await POST(post({ resumeId: String(doc._id) }));
   assert.equal(res.status, 415);
+  assert.equal((await Resume.findById(doc._id).lean())!.status, "failed");
+});
+
+const PDF = Buffer.from("%PDF-1.4 fake resume");
+
+test("extracts the resume through the provider with the PDF as a file part and stores it", async () => {
+  const { getStorage } = await import("@/lib/storage");
+  await getStorage().put(KEY, PDF);
+  const doc = await Resume.create({ userId: "user_a", storageKey: KEY });
+  llm.respondWith({
+    skills: ["TypeScript", "React"],
+    experience: [{ role: "Intern", company: "Acme", duration: "2024", highlights: ["Built a UI"] }],
+    projects: [{ name: "InterVR", tech_stack: ["Next.js"], description: "Mock interviews" }],
+    education: { degree: "B.Tech", institution: "IIT", year: "2025", gpa: null },
+    certifications: [],
+    summary: "A student developer.",
+  });
+  const { POST } = await import("./route");
+  const res = await POST(post({ resumeId: String(doc._id) }));
+  assert.equal(res.status, 200);
+  assert.equal(llm.lastRequest()!.files, 1);
+  assert.match(llm.lastRequest()!.system!, /untrusted/);
+
+  const saved = (await Resume.findById(doc._id).lean())!;
+  assert.equal(saved.status, "ready");
+  assert.deepEqual(saved.parsed!.skills, ["TypeScript", "React"]);
+  assert.deepEqual(saved.parsed!.projects![0].techStack, ["Next.js"]);
+});
+
+test("an unusable model reply is a 502 and the resume is marked failed", async () => {
+  const { getStorage } = await import("@/lib/storage");
+  await getStorage().put(KEY, PDF);
+  const doc = await Resume.create({ userId: "user_a", storageKey: KEY });
+  llm.respondWith("```json\nnot an object\n```");
+  const { POST } = await import("./route");
+  const res = await POST(post({ resumeId: String(doc._id) }));
+  assert.equal(res.status, 502);
   assert.equal((await Resume.findById(doc._id).lean())!.status, "failed");
 });

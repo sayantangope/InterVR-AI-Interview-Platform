@@ -65,16 +65,47 @@ export function mockRouteEnv() {
 
 /**
  * Stubs the Vercel AI SDK so route tests never call a real model. Set the next
- * text with `respondWith(...)`, or `fail()` to simulate a provider error.
- * Must run before the route under test is imported.
+ * reply with `respondWith(...)`, or `fail()` to simulate a provider error.
+ * Like the real generateObject, the reply is validated against the route's
+ * Zod schema (transforms and clamping included) and a bad reply throws the
+ * SDK's NoObjectGeneratedError. Must run before the route under test is imported.
  */
 export function mockLlm() {
-  const state: { text: string | null; calls: number } = { text: "{}", calls: 0 };
+  const state: {
+    text: string | null;
+    calls: number;
+    last: { system?: string; prompt?: string; files?: number } | null;
+  } = { text: "{}", calls: 0, last: null };
+
+  const unusable = () => {
+    const error = new Error("No object generated");
+    error.name = "AI_NoObjectGeneratedError";
+    return error;
+  };
+
   stub("ai", {
-    generateText: async () => {
+    generateObject: async (args: {
+      schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } };
+      system?: string;
+      prompt?: string;
+      messages?: { content: unknown[] }[];
+    }) => {
       state.calls++;
+      state.last = {
+        system: args.system,
+        prompt: args.prompt ?? JSON.stringify(args.messages?.[0]?.content.filter((c) => (c as { type: string }).type === "text")),
+        files: args.messages?.[0]?.content.filter((c) => (c as { type: string }).type === "file").length,
+      };
       if (state.text === null) throw new Error("provider down");
-      return { text: state.text };
+      let raw: unknown;
+      try {
+        raw = JSON.parse(state.text);
+      } catch {
+        throw unusable();
+      }
+      const parsed = args.schema.safeParse(raw);
+      if (!parsed.success) throw unusable();
+      return { object: parsed.data, usage: { inputTokens: 1, outputTokens: 1 } };
     },
   });
   stub("@ai-sdk/google", { createGoogleGenerativeAI: () => () => ({}) });
@@ -86,5 +117,7 @@ export function mockLlm() {
       state.text = null;
     },
     calls: () => state.calls,
+    /** The system/prompt text the route last sent to the model. */
+    lastRequest: () => state.last,
   };
 }

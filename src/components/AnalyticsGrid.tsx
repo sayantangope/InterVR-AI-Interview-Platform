@@ -16,10 +16,26 @@ import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import toast from "react-hot-toast";
 
+interface ProfileView {
+  avatar_url?: string;
+  full_name?: string;
+  state?: string;
+  tech_stack?: string;
+  has_resume?: boolean;
+}
+interface ReportView {
+  overall_score?: number;
+  breakdown?: { behavioral?: { gaze_score?: number } };
+}
+interface SessionView {
+  status?: string;
+  reports?: (ReportView | null)[];
+}
+
 export default function AnalyticsGrid() {
   const router = useRouter();
   const [, setLoading] = useState(true);
-  const [userData, setUserData] = useState<any>(null);
+  const [userData, setUserData] = useState<ProfileView | null>(null);
   const [stats, setStats] = useState({
     confidenceScore: 0,
     gazeScore: 0,
@@ -42,13 +58,13 @@ export default function AnalyticsGrid() {
         if (!sessionsRes.ok) throw new Error("Failed to load sessions");
 
         if (profileRes.ok) setUserData((await profileRes.json()).profile);
-        const sessData: any[] = (await sessionsRes.json()).sessions;
+        const sessData: SessionView[] = (await sessionsRes.json()).sessions;
 
         // Calculate Stats
         const completedMocks =
           sessData?.filter((s) => s.status === "completed").length || 0;
         const reports =
-          sessData?.flatMap((s) => s.reports || []).filter((r) => r) || [];
+          sessData?.flatMap((s) => s.reports || []).filter((r): r is ReportView => !!r) || [];
 
         const avgScore =
           reports.length > 0
@@ -64,7 +80,7 @@ export default function AnalyticsGrid() {
         let totalGaze = 0;
         let reportsWithGaze = 0;
         reports.forEach((r) => {
-          const breakdown = r.breakdown as any;
+          const breakdown = r.breakdown;
           if (breakdown?.behavioral?.gaze_score) {
             totalGaze += breakdown.behavioral.gaze_score;
             reportsWithGaze++;
@@ -82,7 +98,7 @@ export default function AnalyticsGrid() {
           streak: 0, // logic for streak can be added later
           totalMocks: completedMocks,
         });
-      } catch (error: any) {
+      } catch (error) {
         console.error("Error fetching dashboard data:", error);
         toast.error("Failed to load dashboard data");
       } finally {
@@ -108,7 +124,7 @@ export default function AnalyticsGrid() {
           <Avatar className="h-24 w-24 border-4 border-background shadow-2xl mb-4">
             <AvatarImage src={userData?.avatar_url} />
             <AvatarFallback className="bg-linear-to-br from-primary to-primary/80 text-primary-foreground text-2xl font-black">
-              {getInitials(userData?.full_name)}
+              {getInitials(userData?.full_name ?? "")}
             </AvatarFallback>
           </Avatar>
           <h2 className="text-xl font-black text-foreground">

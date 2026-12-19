@@ -1,70 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import { z } from "zod";
-import { GEMINI_MODEL } from "@/lib/ai-model";
+import { buildResumePrompt } from "@/lib/ai/prompts/resume";
+import { getLLMProvider } from "@/lib/ai/providers";
+import { parsedResumeSchema } from "@/lib/ai/schemas";
 import { connectDb } from "@/lib/db";
 import { requireUser, toErrorResponse } from "@/lib/auth/guards";
 import { getStorage, isResumeKeyOwnedBy } from "@/lib/storage";
 import { getResume, setResumeParsed, setResumeStatus } from "@/modules/profile-resume/repo";
 
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY!);
-
 const bodySchema = z.strictObject({ resumeId: z.string() });
-
-// Model output is untrusted: validate its shape before it reaches the database.
-const text = z.string().nullish().transform((v) => v ?? undefined);
-const textList = z.array(z.string()).catch([]);
-const parsedResumeSchema = z.object({
-  skills: textList,
-  experience: z
-    .array(z.object({ role: text, company: text, duration: text, highlights: textList }))
-    .catch([]),
-  projects: z
-    .array(z.object({ name: text, tech_stack: textList, description: text }))
-    .catch([])
-    .transform((list) =>
-      list.map(({ tech_stack, ...rest }) => ({ ...rest, techStack: tech_stack })),
-    ),
-  education: z
-    .object({ degree: text, institution: text, year: text, gpa: text })
-    .nullish()
-    .catch(undefined)
-    .transform((v) => v ?? undefined),
-  certifications: textList,
-  summary: text,
-});
-
-const EXTRACTION_PROMPT = `You are a resume parsing expert. Analyze the provided PDF resume and extract structured information.
-
-Return ONLY a valid JSON object with this exact structure (no markdown, no code fences, just raw JSON):
-{
-  "skills": ["skill1", "skill2"],
-  "experience": [
-    {
-      "role": "Job Title",
-      "company": "Company Name",
-      "duration": "e.g. Jun 2023 - Present",
-      "highlights": ["achievement1", "achievement2"]
-    }
-  ],
-  "projects": [
-    {
-      "name": "Project Name",
-      "tech_stack": ["React", "Node.js"],
-      "description": "Brief description of what the project does"
-    }
-  ],
-  "education": {
-    "degree": "B.Tech in Computer Science",
-    "institution": "University Name",
-    "year": "2024",
-    "gpa": "8.5/10"
-  },
-  "certifications": ["Cert 1", "Cert 2"],
-  "summary": "A 2-3 sentence professional summary of the candidate based on their resume"
-}
-
-If a section has no data, use an empty array [] or null. Always return valid JSON.`;
 
 export async function POST(request: NextRequest) {
     let owner: { userId: string; resumeId: string } | undefined;
@@ -100,31 +44,17 @@ export async function POST(request: NextRequest) {
             );
         }
         await setResumeStatus(userId, resumeId, "processing");
-        const pdfBase64 = pdf.toString("base64");
 
-        // 3. Send to Gemini for extraction
-        const model = genAI.getGenerativeModel({ model: GEMINI_MODEL });
+        // 3. Extract structured data with the PDF as a file part. The provider
+        //    validates the reply against the schema. Never log the result: it
+        //    contains the candidate's resume.
+        const { object: parsed } = await getLLMProvider().generateObject({
+            schema: parsedResumeSchema,
+            ...buildResumePrompt(),
+            files: [{ data: pdf, mediaType: "application/pdf" }],
+        });
 
-        const result = await model.generateContent([
-            { text: EXTRACTION_PROMPT },
-            {
-                inlineData: {
-                    mimeType: "application/pdf",
-                    data: pdfBase64,
-                },
-            },
-        ]);
-
-        // 4. Parse the JSON response (strip any markdown fences if present).
-        //    Never log the model output: it contains the candidate's resume.
-        const cleanJson = result.response
-            .text()
-            .replace(/```json\n?/g, "")
-            .replace(/```\n?/g, "")
-            .trim();
-        const parsed = parsedResumeSchema.parse(JSON.parse(cleanJson));
-
-        // 5. Store the structured data on the resume
+        // 4. Store the structured data on the resume
         await setResumeParsed(userId, resumeId, parsed);
 
         return NextResponse.json({
