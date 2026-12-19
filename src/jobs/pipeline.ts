@@ -11,18 +11,19 @@ import {
   type StepState,
 } from "./steps";
 
-export const STEP_ATTEMPTS = 3;
+/** Retries after the first try, as in the state machine (MaxAttempts 3). */
+export const STEP_RETRIES = 3;
 export const STEP_BASE_DELAY_MS = 2000;
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Same retry policy as the Step Functions state machine: 3 attempts, delay 2 s then 4 s. */
+/** Same retry policy as the Step Functions state machine: 3 retries, waiting 2 s, 4 s, then 8 s. */
 async function withRetries(fn: () => Promise<StepState>, sleep: (ms: number) => Promise<void>): Promise<StepState> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
     } catch (error) {
-      if (!(error instanceof RetryableJobError) || attempt >= STEP_ATTEMPTS) throw error;
+      if (!(error instanceof RetryableJobError) || attempt > STEP_RETRIES) throw error;
       await sleep(STEP_BASE_DELAY_MS * 2 ** (attempt - 1));
     }
   }

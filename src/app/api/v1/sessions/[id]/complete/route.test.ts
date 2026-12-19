@@ -170,7 +170,7 @@ test("a session that is not ready/live cannot be reported (409); unusable model 
 
 const noSleep = (log: number[] = []) => async (ms: number) => void log.push(ms);
 
-test("a retryable error is retried (2 s, then 4 s) up to 3 attempts, then the session is report_failed", async () => {
+test("a retryable error is retried 3 times (2 s, 4 s, 8 s), then the session is report_failed", async () => {
   const { runReportPipeline } = await import("@/jobs/pipeline");
   const s = await answered();
   await generate({ sessionId: String(s._id) });
@@ -180,8 +180,8 @@ test("a retryable error is retried (2 s, then 4 s) up to 3 attempts, then the se
   const waits: number[] = [];
   const before = llm.calls();
   await assert.rejects(runReportPipeline({ userId: "user_a", sessionId: String(s._id) }, noSleep(waits)));
-  assert.deepEqual(waits, [2000, 4000]);
-  assert.ok(llm.calls() - before >= 3, "the model was tried on every attempt");
+  assert.deepEqual(waits, [2000, 4000, 8000]);
+  assert.ok(llm.calls() - before >= 4, "the model was tried on every attempt");
   assert.equal(await statusOf(s._id), "report_failed");
 });
 
