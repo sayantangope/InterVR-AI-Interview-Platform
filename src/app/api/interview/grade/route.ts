@@ -73,7 +73,6 @@ export async function POST(request: NextRequest) {
       ...built,
       maxRetries: 0,
       signal: request.signal,
-      timeoutMs: 30_000,
     });
     // Server-side rules on top of the schema: scores clamped to 0-10 and
     // answers under 15 words capped at 3 overall (PRD 6).

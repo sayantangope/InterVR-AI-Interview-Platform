@@ -11,10 +11,15 @@ export interface RetryOptions {
   random?: () => number;
 }
 
-/** Server errors and the "try again" statuses the AI SDK also retried: 5xx, 408, 429. */
-export function isRetryableStatus(error: unknown): boolean {
-  const status = (error as { statusCode?: unknown } | null)?.statusCode;
-  return typeof status === "number" && (status >= 500 || status === 408 || status === 429);
+/**
+ * A provider failure worth retrying and counting against the circuit breaker:
+ * HTTP 5xx, 408 or 429, or a network failure the AI SDK marks retryable (no
+ * status). 4xx client errors, unusable output and timeouts are not transient.
+ */
+export function isTransientProviderError(error: unknown): boolean {
+  const e = error as { name?: unknown; statusCode?: unknown; isRetryable?: unknown } | null;
+  if (typeof e?.statusCode === "number") return e.statusCode >= 500 || e.statusCode === 408 || e.statusCode === 429;
+  return e?.name === "AI_APICallError" && e.isRetryable === true;
 }
 
 const defaultSleep = (ms: number, signal?: AbortSignal) =>
@@ -48,7 +53,7 @@ export async function withRetry<T>(fn: (attempt: number) => Promise<T>, opts: Re
     try {
       return await fn(attempt);
     } catch (error) {
-      if (attempt >= retries || signal?.aborted || !isRetryableStatus(error)) throw error;
+      if (attempt >= retries || signal?.aborted || !isTransientProviderError(error)) throw error;
       await sleep(backoffDelay(attempt, baseDelayMs, maxDelayMs, random), signal);
     }
   }
