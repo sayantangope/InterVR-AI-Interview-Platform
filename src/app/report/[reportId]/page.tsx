@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api-client";
+import { scoreBand, trackOnce } from "@/lib/analytics";
 import {
     Trophy, TrendingUp, TrendingDown, Star, Clock,
     MessageSquare, ChevronDown, ChevronUp, Loader2, ArrowLeft,
@@ -25,6 +26,9 @@ export default function ReportPage() {
                 const data = await api<{ report: any; session: any }>(`/reports/${reportId}`);
                 setReport(data.report);
                 setSession(data.session);
+                if (typeof data.report?.overall_score === "number") {
+                    trackOnce("report_viewed", reportId, { scoreBand: scoreBand(data.report.overall_score) });
+                }
             } catch (err) {
                 if (err instanceof ApiError && err.status === 401) {
                     router.push("/login");

@@ -2,6 +2,7 @@ import { currentUser } from "@clerk/nextjs/server";
 import { AccountForm } from "@/components/AccountForm";
 import { requireOnboardedUser } from "@/lib/auth/page-guards";
 import { getProfileView } from "@/modules/profile-resume/service";
+import { PrivacyDataCard } from "@/components/PrivacyDataCard";
 import { ProfileForm } from "@/components/ProfileForm";
 import AnalyticsGrid from "@/components/AnalyticsGrid";
 
@@ -38,6 +39,7 @@ export default async function ProfilePage() {
               initialPasswordEnabled={Boolean(clerkUser?.passwordEnabled)}
               email={userDetails.email}
             />
+            <PrivacyDataCard />
           </main>
         </div>
       </div>

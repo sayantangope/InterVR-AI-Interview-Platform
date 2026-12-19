@@ -34,3 +34,49 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+
+  # End-to-end smoke test (sign in, onboarding, consent, interview, report) with every AI
+  # and voice call mocked and an in-memory MongoDB. It needs a Clerk DEVELOPMENT instance
+  # with one test user; without the three E2E_CLERK_* secrets (e.g. on forks) it is skipped.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      E2E_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
+      E2E_CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
+      E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
+    steps:
+      - name: Check for the Clerk test secrets
+        id: gate
+        run: |
+          if [ -n "$E2E_CLERK_PUBLISHABLE_KEY" ] && [ -n "$E2E_CLERK_SECRET_KEY" ] && [ -n "$E2E_CLERK_USER_EMAIL" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::E2E skipped: the E2E_CLERK_* secrets are not set."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          lfs: true
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          node-version: 26
+          cache: pnpm
+      - if: steps.gate.outputs.enabled == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.gate.outputs.enabled == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.gate.outputs.enabled == 'true'
+        run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.gate.outputs.enabled == 'true'
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

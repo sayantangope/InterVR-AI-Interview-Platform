@@ -9,11 +9,13 @@ import { getEnv } from "@/lib/env";
 import { AppError, badRequest, notFound, payloadTooLarge, unsupportedType } from "@/lib/errors";
 import { getStorage, isResumeKeyOwnedBy, newResumeKey } from "@/lib/storage";
 import { asPlan, recordLlmUsage, type Plan } from "../billing/service";
+import { requireTermsConsent } from "../consent/service";
 import { fieldsFromClerkUser, fieldsFromWebhookUser } from "./clerk-profile";
 import { makeGetOrCreateProfile } from "./get-or-create";
 import {
   createResume,
   deleteProfileData,
+  findAllResumes,
   getActiveResume,
   getLatestResume,
   getProfile,
@@ -54,6 +56,8 @@ export async function getProfileView(userId: string) {
 }
 
 export async function updateProfile(userId: string, patch: ProfilePatch) {
+  // Finishing onboarding needs the current Terms and Privacy Policy accepted (409 terms_required).
+  if (patch.onboardingCompleted === true) await requireTermsConsent(userId);
   await getOrCreateProfile(userId); // make sure the document exists
   const updated = await updateEditableProfile(userId, patch);
   return toClientProfile(updated!, await getLatestResume(userId));
@@ -149,6 +153,7 @@ export async function parseResume(userId: string, resumeId: string): Promise<voi
     // The provider validates the reply against the schema. Never log the
     // result: it contains the candidate's resume.
     const result = await getLLMProvider().generateObject({
+      task: "resume_parse",
       schema: parsedResumeSchema,
       ...buildResumePrompt(),
       files: [{ data: pdf, mediaType: "application/pdf" }],
@@ -171,4 +176,42 @@ export function upsertProfileFromWebhook(userId: string, user: Parameters<typeof
 /** Removes the profile and resume documents (stored files are removed by the caller). */
 export async function deleteUserData(userId: string): Promise<void> {
   await deleteProfileData(userId);
+}
+
+/**
+ * Everything we hold about the profile and resumes, for the data export. Storage
+ * keys are internal and left out; each resume file comes as a short-lived
+ * download link when the storage driver can make one (S3), otherwise null.
+ */
+export async function exportUserData(userId: string) {
+  await connectDb();
+  const [profile, resumes] = await Promise.all([getProfile(userId), findAllResumes(userId)]);
+  const storage = getStorage();
+  return {
+    profile: profile && {
+      email: profile.email ?? null,
+      name: profile.name ?? null,
+      fullName: profile.fullName ?? null,
+      institutionName: profile.institutionName ?? null,
+      yearOfStudy: profile.yearOfStudy ?? null,
+      cgpa: profile.cgpa ?? null,
+      country: profile.country ?? null,
+      state: profile.state ?? null,
+      techStack: profile.techStack ?? null,
+      onboardingCompleted: Boolean(profile.onboardingCompleted),
+      plan: profile.plan ?? "free",
+      createdAt: profile.createdAt?.toISOString() ?? null,
+    },
+    resumes: await Promise.all(
+      resumes.map(async (r) => ({
+        id: String(r._id),
+        uploadedAt: r.createdAt?.toISOString() ?? null,
+        status: r.status,
+        version: r.version,
+        isActive: r.isActive,
+        parsed: r.parsed ? JSON.parse(JSON.stringify(r.parsed)) : null,
+        fileUrl: await storage.presignGet(r.storageKey).catch(() => null),
+      })),
+    ),
+  };
 }

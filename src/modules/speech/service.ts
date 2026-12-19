@@ -3,13 +3,17 @@ import { getEnv } from "@/lib/env";
 import { AppError, unavailable } from "@/lib/errors";
 import { transcribeAudio } from "@/lib/interview/transcription";
 import { INTERVIEWERS, normalizeInterviewer } from "@/lib/interviewer/profiles";
+import { MOCK_TRANSCRIPT } from "@/lib/ai/mock-fixtures";
+import { silentMp3 } from "@/lib/ai/mock-audio";
 import { log } from "@/lib/logger";
 import { recordSttUsage, recordTtsUsage } from "../billing/service";
 import type { TtsInput } from "./schemas";
 
 /** Whether the dedicated interviewer voice is configured (the UI falls back to the browser voice if not). */
 export function ttsStatus() {
-  return { provider: "unrealspeech" as const, configured: Boolean(getEnv().UNREAL_SPEECH_API_KEY) };
+  const env = getEnv();
+  if (env.AI_MOCKS) return { provider: "mock" as const, configured: true };
+  return { provider: "unrealspeech" as const, configured: Boolean(env.UNREAL_SPEECH_API_KEY) };
 }
 
 interface UsageContext {
@@ -24,6 +28,10 @@ export async function streamTts(
   signal: AbortSignal,
   usage: UsageContext,
 ): Promise<ReadableStream<Uint8Array>> {
+  if (getEnv().AI_MOCKS) {
+    await recordTtsUsage(usage.userId, "mock", input.text.length, { sessionId: usage.sessionId });
+    return new Response(silentMp3() as BodyInit).body!;
+  }
   const apiKey = getEnv().UNREAL_SPEECH_API_KEY;
   if (!apiKey) {
     throw unavailable("Dedicated voice is unavailable: UNREAL_SPEECH_API_KEY is not configured.", "tts_unconfigured");
@@ -58,6 +66,10 @@ export async function streamTts(
 
 /** Transcribes a recorded answer. The recording is never logged. */
 export async function transcribe(audio: File, signal: AbortSignal, usage: Required<UsageContext>) {
+  if (getEnv().AI_MOCKS) {
+    await recordSttUsage(usage.userId, "mock", 1, { sessionId: usage.sessionId, latencyMs: 1 });
+    return { transcript: MOCK_TRANSCRIPT, provider: "mock" as const, durationMs: 1 };
+  }
   const apiKey = getEnv().ASSEMBLYAI_API_KEY;
   if (!apiKey) {
     throw unavailable("API transcription is unavailable: ASSEMBLYAI_API_KEY is not configured.", "stt_unconfigured");

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { InterviewSession, type SessionStatus } from "@/models";
+import { Consent, InterviewSession, type SessionStatus } from "@/models";
+import { CONSENT_VERSIONS, type ConsentKind } from "@/modules/consent/schemas";
 
 export function jsonRequest(url: string, body: unknown, headers: Record<string, string> = {}) {
   return new NextRequest(`http://localhost${url}`, {
@@ -57,4 +58,11 @@ export const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
 
 export function getRequest(url: string, headers: Record<string, string> = {}) {
   return new NextRequest(`http://localhost${url}`, { headers });
+}
+
+/** Records the current camera/mic and terms consents for these users (creating a session needs them). */
+export async function grantConsent(userIds: string[], kinds: ConsentKind[] = ["camera_mic", "terms"]) {
+  await Consent.insertMany(
+    userIds.flatMap((userId) => kinds.map((kind) => ({ userId, kind, version: CONSENT_VERSIONS[kind], acceptedAt: new Date() }))),
+  );
 }

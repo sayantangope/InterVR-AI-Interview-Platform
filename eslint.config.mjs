@@ -143,7 +143,15 @@ const eslintConfig = defineConfig([
   // All configuration goes through the validated env (src/lib/env.ts).
   {
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/lib/env.ts", "src/**/*.test.{ts,tsx}", "src/test/**"],
+    // public-env.ts and the two instrumentation files read build-time variables Next.js has to see literally.
+    ignores: [
+      "src/lib/env.ts",
+      "src/lib/public-env.ts",
+      "src/instrumentation.ts",
+      "src/instrumentation-client.ts",
+      "src/**/*.test.{ts,tsx}",
+      "src/test/**",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -159,6 +167,9 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-e2e/**",
+    "playwright-report/**",
+    "test-results/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

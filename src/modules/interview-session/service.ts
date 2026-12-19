@@ -7,6 +7,7 @@ import { getEnv } from "@/lib/env";
 import { AppError, conflict, notFound } from "@/lib/errors";
 import { Types } from "mongoose";
 import { recordLlmUsage, releaseInterview, reserveInterview } from "../billing/service";
+import { requireCameraMicConsent } from "../consent/service";
 import { getCandidateContext, getPlan } from "../profile-resume/service";
 import {
   addAttempt,
@@ -15,6 +16,7 @@ import {
   countOpenSessions,
   createSession as insertSession,
   deleteAllForUser,
+  findAllForUser,
   getSession,
   listSessions,
   setGrading,
@@ -44,9 +46,11 @@ export const OPEN_SESSION_WINDOW_MS = 2 * 3_600_000;
  * Creates a session. The server sets status 'pending' and no questions (P15).
  * Before inserting it checks the concurrent-session cap (RATE_LIMIT_ENABLED)
  * and counts the interview against this month's quota; both refuse with a 429.
+ * Needs a current camera/microphone consent first (403 consent_required).
  */
 export async function createSession(userId: string, input: CreateSessionInput): Promise<{ sessionId: string }> {
   await connectDb();
+  await requireCameraMicConsent(userId);
   if (getEnv().RATE_LIMIT_ENABLED) {
     const open = await countOpenSessions(userId, new Date(Date.now() - OPEN_SESSION_WINDOW_MS));
     if (open >= MAX_OPEN_SESSIONS) {
@@ -70,6 +74,7 @@ export async function createSession(userId: string, input: CreateSessionInput): 
         duration: input.duration,
         tone: input.tone,
         interviewer: input.interviewer,
+        jdText: input.jdText,
       },
       sessionId,
     );
@@ -116,6 +121,7 @@ export async function generateQuestions(userId: string, session: SessionRecord):
     const count = questionCountFor(session.duration);
     const ctx = await getCandidateContext(userId);
     const result = await getLLMProvider().generateObject({
+      task: "questions",
       schema: questionSetSchema,
       ...buildQuestionsPrompt({ ctx, session, questionCount: count }),
     });
@@ -195,4 +201,44 @@ export async function saveReportDraft(userId: string, sessionId: string, draft: 
 export async function discardReportDraft(userId: string, sessionId: string) {
   await connectDb();
   return clearReportDraft(userId, sessionId);
+}
+
+/**
+ * The user's interviews with their questions, answers and grading, for the data
+ * export. The hidden answer outline, storage keys and report-pipeline internals
+ * are not part of it.
+ */
+export async function exportUserData(userId: string) {
+  await connectDb();
+  const sessions = await findAllForUser(userId);
+  return sessions.map((s) => ({
+    id: String(s._id),
+    topic: s.topic,
+    difficulty: s.difficulty,
+    duration: s.duration,
+    tone: s.tone,
+    interviewer: s.interviewer,
+    jobDescription: s.jdText ?? null,
+    status: s.status,
+    createdAt: s.createdAt?.toISOString() ?? null,
+    startedAt: s.startedAt?.toISOString() ?? null,
+    completedAt: s.completedAt?.toISOString() ?? null,
+    questions: s.questions.map((q) => ({
+      position: q.position,
+      text: q.text,
+      difficulty: q.difficulty ?? null,
+      category: q.category ?? null,
+      isFollowup: Boolean(q.isFollowup),
+      attempts: q.attempts.map((a) => ({
+        attempt: a.attempt,
+        answer: a.transcript,
+        code: a.code ?? null,
+        codeLanguage: a.codeLanguage ?? null,
+        durationMs: a.durationMs ?? null,
+        answeredAt: a.createdAt?.toISOString() ?? null,
+        grading: a.grading ? JSON.parse(JSON.stringify(a.grading)) : null,
+        codeAnalysis: a.codeAnalysis ? JSON.parse(JSON.stringify(a.codeAnalysis)) : null,
+      })),
+    })),
+  }));
 }

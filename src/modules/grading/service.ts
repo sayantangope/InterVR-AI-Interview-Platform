@@ -72,6 +72,7 @@ export async function gradeTurn(userId: string, session: SessionRecord, input: T
   let result;
   try {
     result = await getLLMProvider().generateObject({
+      task: "grade",
       schema: gradingSchema,
       ...built,
       maxRetries: 0,
@@ -115,6 +116,7 @@ export async function analyzeCode(
 
   const ctx = await getCandidateContext(userId);
   const analysisResult = await getLLMProvider().generateObject({
+    task: "code_analysis",
     schema: codeAnalysisSchema,
     ...buildCodeAnalysisPrompt({ ctx, question, code: input.code, language: input.language }),
     signal: options.signal,

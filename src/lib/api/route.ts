@@ -1,6 +1,7 @@
 import "server-only";
 import type { NextRequest } from "next/server";
 import { describeError, providerStatus, toErrorResponse } from "@/lib/errors";
+import { reportError } from "@/lib/monitoring";
 import { bindSession, log, requestIdFrom, runWithRequestContext } from "@/lib/logger";
 
 type Params = Record<string, string>;
@@ -41,6 +42,7 @@ export function withRoute<P extends Params = Params>(
             { errorType: err instanceof Error ? err.name : typeof err, providerStatus: providerStatus(err) },
             "unhandled error",
           );
+          reportError(err); // Sentry (no-op without a DSN); expected AppErrors are not reported
         }
         response = toErrorResponse(err);
       }

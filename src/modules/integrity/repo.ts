@@ -48,3 +48,8 @@ export async function summarize(userId: string, sessionId: string) {
 export function deleteAllForUser(userId: string) {
   return IntegrityEvent.deleteMany({ userId: assertUserId(userId) });
 }
+
+/** Every event a user owns, oldest first (data export). */
+export function findAllForUser(userId: string) {
+  return IntegrityEvent.find({ userId: assertUserId(userId) }).sort({ serverTs: 1 }).lean();
+}

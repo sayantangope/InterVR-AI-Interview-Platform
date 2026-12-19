@@ -275,3 +275,8 @@ export type SessionRecord = NonNullable<Awaited<ReturnType<typeof getSession>>>;
 export function deleteAllForUser(userId: string) {
   return InterviewSession.deleteMany({ userId: assertUserId(userId) });
 }
+
+/** Every session a user owns, oldest first (data export). */
+export function findAllForUser(userId: string) {
+  return InterviewSession.find({ userId: assertUserId(userId) }).sort({ createdAt: 1 }).lean();
+}

@@ -15,6 +15,11 @@ after(stopTestDb);
 
 const SESSION = "507f1f77bcf86cd799439011";
 
+test("me/progress answers 401 signed out", async () => {
+  const { GET } = await import("./me/progress/route");
+  assert.equal((await GET(getRequest("/api/v1/me/progress"), noParams)).status, 401);
+});
+
 test("stt, tts (session and session-less), integrity-events, complete and parse answer 401 signed out", async () => {
   const form = new FormData();
   form.set("audio", new File([new Uint8Array([1, 2, 3])], "a.webm", { type: "audio/webm" }));
@@ -38,6 +43,12 @@ test("stt, tts (session and session-less), integrity-events, complete and parse 
 
   const parse = await import("./resumes/[id]/parse/route");
   assert.equal((await parse.POST(jsonRequest("/x", {}), idParams(SESSION))).status, 401);
+});
+
+test("me/consents answers 401 signed out", async () => {
+  const { GET, POST } = await import("./me/consents/route");
+  assert.equal((await GET(getRequest("/x"), noParams)).status, 401);
+  assert.equal((await POST(jsonRequest("/x", { kind: "terms" }), noParams)).status, 401);
 });
 
 test("me/usage answers 401 signed out", async () => {

@@ -6,6 +6,8 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AppClerkProvider } from "@/components/AppClerkProvider";
+import { AnalyticsProvider } from "@/components/AnalyticsProvider";
+import { MonitoringIdentity } from "@/components/MonitoringIdentity";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -43,6 +45,8 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <AppClerkProvider>
+            <MonitoringIdentity />
+            <AnalyticsProvider />
             <Navbar />
             <main className="flex-1 flex flex-col">{children}</main>
             <Footer />

@@ -117,3 +117,8 @@ export function setResumeParsed(userId: string, resumeId: string, parsed: Parsed
     { runValidators: true },
   );
 }
+
+/** Every resume a user uploaded, oldest first (data export). */
+export function findAllResumes(userId: string) {
+  return Resume.find({ userId: assertUserId(userId) }).sort({ createdAt: 1 }).lean();
+}

@@ -118,6 +118,8 @@ export type MachineEvent =
   | { type: "RECORDING_FAILED"; message: string }
   | { type: "RECORD_AGAIN" }
   | { type: "SUBMIT" }
+  /** The candidate typed the answer instead of recording it (PRD 1.5 text-answer mode). */
+  | { type: "SUBMIT_TYPED" }
   | { type: "TRANSCRIBING" }
   | { type: "TRANSCRIBED"; transcript: string }
   | { type: "GRADED"; grading: GradingResult }
@@ -307,6 +309,11 @@ export function reducer(state: MachineState, event: MachineEvent): MachineState 
     case "SUBMIT":
       return phase === "recording" || phase === "feedback"
         ? { ...state, phase: "transcribing", answerError: "", grading: null, processingLabel: "Finishing your recording…" }
+        : state;
+
+    case "SUBMIT_TYPED":
+      return phase === "listening"
+        ? { ...state, phase: "transcribing", answerError: "", grading: null, processingLabel: "Sending your answer…" }
         : state;
 
     case "TRANSCRIBING":

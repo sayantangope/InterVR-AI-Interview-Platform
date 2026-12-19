@@ -1,5 +1,6 @@
 import { pathToFileURL } from "node:url";
 import {
+  Consent,
   IntegrityEvent,
   InterviewSession,
   Profile,
@@ -19,6 +20,11 @@ export async function ensureIndexes(): Promise<void> {
   await InterviewSession.collection.createIndex(
     { userId: 1, createdAt: -1 },
     { name: "userId_createdAt" },
+  );
+  // Progress dashboard: a user's newest completed sessions (trends and weak areas).
+  await InterviewSession.collection.createIndex(
+    { userId: 1, status: 1, completedAt: -1 },
+    { name: "userId_status_completedAt" },
   );
   await InterviewSession.collection.createIndex(
     { orgId: 1, status: 1, createdAt: -1 },
@@ -48,6 +54,9 @@ export async function ensureIndexes(): Promise<void> {
     { userId: 1, kind: 1, createdAt: -1 },
     { name: "userId_kind_createdAt" },
   );
+
+  // Consent: a user's newest acceptance of each kind.
+  await Consent.collection.createIndex({ userId: 1, kind: 1, acceptedAt: -1 }, { name: "userId_kind_acceptedAt" });
 }
 
 async function main() {

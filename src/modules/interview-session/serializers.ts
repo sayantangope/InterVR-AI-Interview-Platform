@@ -7,7 +7,7 @@ type QuestionLike = Pick<InterviewSessionDoc["questions"][number], "position" | 
 type SessionLike = Pick<
   InterviewSessionDoc,
   "topic" | "difficulty" | "duration" | "tone" | "interviewer" | "status"
-> & { _id: unknown; questions: QuestionLike[] };
+> & { _id: unknown; jdText?: string | null; questions: QuestionLike[] };
 
 /**
  * Session for the interview room. Rubrics (expectedOutline), grades and other
@@ -24,6 +24,8 @@ export function toClientSession(session: SessionLike, reportId: string | null = 
     tone: session.tone,
     interviewer: session.interviewer,
     status: session.status,
+    // Only whether a JD was given; the text itself never goes back to the browser.
+    hasJd: Boolean(session.jdText),
     reportId,
     progress: { nextIndex, answeredCount, scoreSum },
     questions: [...session.questions]
