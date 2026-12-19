@@ -25,6 +25,7 @@ const MODULE_ELEMENTS = [
   { type: "components", pattern: "src/components", partialMatch: false },
   { type: "hooks", pattern: "src/hooks", partialMatch: false },
   { type: "lib", pattern: "src/lib", partialMatch: false },
+  { type: "jobs", pattern: "src/jobs", partialMatch: false },
   { type: "models", pattern: "src/models", partialMatch: false },
 ];
 const MODULE_FILES = [
@@ -55,6 +56,20 @@ function boundaryPolicies({ libMayUseServices = false, mayUseModels = false } = 
     {
       from: { element: { type: "app" } },
       allow: { to: { element: { type: "module" }, file: { categories: ["service", "schemas"] } } },
+    },
+    {
+      from: { element: { type: "jobs" } },
+      disallow: { to: { element: { type: "module" } } },
+      message: "Jobs may only import a module's service.ts.",
+    },
+    {
+      from: { element: { type: "jobs" } },
+      allow: { to: { element: { type: "module" }, file: { categories: "service" } } },
+    },
+    {
+      from: { element: { types: ["lib", "components", "hooks", "module"] } },
+      disallow: { to: { element: { type: "jobs" } } },
+      message: "Only routes and pages (src/app) may enqueue jobs.",
     },
     {
       from: { element: { types: ["components", "hooks"] } },

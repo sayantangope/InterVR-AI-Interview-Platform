@@ -38,6 +38,9 @@ export const envSchema = z
     LOCAL_UPLOAD_DIR: withDefault(z.string().trim().min(1), ".local-uploads"),
     S3_BUCKET: optional(),
     AWS_REGION: withDefault(z.string().trim().min(1), "ap-south-1"),
+    // Background jobs (PRD 3): inline = run in-process, sqs = publish to Amazon SQS
+    JOBS_MODE: withDefault(z.enum(["inline", "sqs"]), "inline"),
+    JOBS_QUEUE_URL: optional(),
     // AI providers
     LLM_PROVIDER: withDefault(z.string().trim().min(1), "gemini"),
     LLM_FALLBACK_PROVIDERS: csv,
@@ -51,6 +54,9 @@ export const envSchema = z
   .superRefine((env, ctx) => {
     if (env.STORAGE_DRIVER === "s3" && !env.S3_BUCKET) {
       ctx.addIssue({ code: "custom", path: ["S3_BUCKET"], message: "required when STORAGE_DRIVER=s3" });
+    }
+    if (env.JOBS_MODE === "sqs" && !env.JOBS_QUEUE_URL) {
+      ctx.addIssue({ code: "custom", path: ["JOBS_QUEUE_URL"], message: "required when JOBS_MODE=sqs" });
     }
   });
 

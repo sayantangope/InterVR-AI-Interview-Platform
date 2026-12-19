@@ -5,6 +5,7 @@ import type { CodeAnalysis } from "@/components/CodeSandbox";
 import { api, ApiError } from "@/lib/api-client";
 import { parseGradingResult } from "@/lib/interview/grading";
 import { isActive, nextStep, resolveResume, type ApiSession } from "@/lib/interview/machine";
+import { waitForReport } from "@/lib/interview/report-poll";
 import type { useAnswerRecording } from "@/hooks/useAnswerRecording";
 import type { InterviewMachine } from "@/hooks/useInterviewMachine";
 
@@ -36,6 +37,12 @@ export function useInterviewFlow(deps: FlowDeps) {
   const submittingRef = useRef(false);
   const advancingRef = useRef(false);
   const answerAbortRef = useRef<AbortController | null>(null);
+  const pollAbortRef = useRef(new AbortController());
+  useEffect(() => {
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
+    return () => controller.abort();
+  }, []);
 
   // ── Report ──────────────────────────────────────────────────────────────────
   const generateReport = useCallback(async () => {
@@ -44,13 +51,14 @@ export function useInterviewFlow(deps: FlowDeps) {
       // The server builds the integrity summary from stored events, not from the client.
       await depsRef.current.flushPendingEvents();
 
-      const data = await api<{ reportId?: string }>(`/sessions/${sessionId}/complete`, {
+      const data = await api<{ status?: string; reportId?: string }>(`/sessions/${sessionId}/complete`, {
         method: "POST",
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(15_000),
         fallback: "Could not generate your report.",
       });
-      if (!data.reportId) throw new Error("Could not generate your report.");
-      send({ type: "REPORT_READY", reportId: data.reportId });
+      // 202 means the report is queued: poll until it is ready.
+      const reportId = data.reportId ?? (await waitForReport(sessionId, { signal: pollAbortRef.current.signal }));
+      send({ type: "REPORT_READY", reportId });
     } catch (error) {
       send({
         type: "REPORT_FAILED",

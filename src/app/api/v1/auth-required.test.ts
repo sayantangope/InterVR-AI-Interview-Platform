@@ -33,6 +33,8 @@ test("stt, tts (session and session-less), integrity-events, complete and parse 
 
   const complete = await import("./sessions/[id]/complete/route");
   assert.equal((await complete.POST(jsonRequest("/x", {}), idParams(SESSION))).status, 401);
+  const status = await import("./sessions/[id]/status/route");
+  assert.equal((await status.GET(getRequest("/x"), idParams(SESSION))).status, 401);
 
   const parse = await import("./resumes/[id]/parse/route");
   assert.equal((await parse.POST(jsonRequest("/x", {}), idParams(SESSION))).status, 401);

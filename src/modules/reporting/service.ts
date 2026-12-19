@@ -3,7 +3,7 @@ import { buildReportPrompt } from "@/lib/ai/prompts/report";
 import { getLLMProvider } from "@/lib/ai/providers";
 import { RECOMMENDATIONS, reportSchema } from "@/lib/ai/schemas";
 import { connectDb } from "@/lib/db";
-import { badRequest, conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, describeError, notFound } from "@/lib/errors";
 import { InvalidIdError, toObjectId } from "@/lib/ids";
 import { log } from "@/lib/logger";
 import { summarizeIntegrity } from "../integrity/service";
@@ -28,38 +28,70 @@ function recommendationFor(score: number): (typeof RECOMMENDATIONS)[number] {
   return score >= 85 ? "Strong Hire" : score >= 70 ? "Hire" : score >= 50 ? "Maybe" : "No Hire";
 }
 
+export type ReportRequest =
+  | { status: "completed"; reportId: string }
+  | { status: "grading"; enqueue: boolean };
+
 /**
- * Ends the interview and generates the report. One report per session: a
- * repeat call returns the existing report (P7). Scores, answers and the
- * integrity summary are all read from the database, never from the client (P18).
+ * Ends the interview and asks for a report (the route then queues the job).
+ * One report per session: if it already exists it is returned (P7). The
+ * session is claimed (status 'grading' + a stored completedAt, P6) so that two
+ * requests queue only one job; a repeat while one is running gets enqueue: false.
  */
-export async function completeSession(userId: string, session: SessionRecord): Promise<{ reportId: string }> {
+export async function requestReport(userId: string, session: SessionRecord): Promise<ReportRequest> {
   const sessionId = String(session._id);
   await connectDb();
 
   const existing = await getReportBySession(userId, sessionId);
   if (existing) {
     await changeStatus(userId, sessionId, ["grading", "report_failed"], "completed");
-    return { reportId: String(existing._id) };
+    return { status: "completed", reportId: String(existing._id) };
   }
+  if (buildBreakdown(session.questions).length === 0) throw badRequest("No answers to generate report from");
+
+  const claimed = await claimSessionForReport(userId, sessionId, session.completedAt ?? new Date());
+  if (claimed) return { status: "grading", enqueue: true };
+
+  // Not claimable: fine if a fresh job already holds it, an error otherwise.
+  const current = await findSession(userId, sessionId);
+  if (current?.status === "grading") return { status: "grading", enqueue: false };
+  if (current?.status === "completed") {
+    const reportId = await getReportIdForSession(userId, sessionId);
+    if (reportId) return { status: "completed", reportId };
+  }
+  throw conflict("This interview can't generate a report right now.");
+}
+
+/** The report job. Safe to run twice: the report is unique per session. */
+export async function generateReport(
+  userId: string,
+  sessionId: string,
+  ctx: { attempt: number; maxAttempts: number },
+): Promise<void> {
+  await connectDb();
+  const session = await findSession(userId, sessionId);
+  if (!session) {
+    log().warn("report job: session not found");
+    return;
+  }
+  if (await getReportBySession(userId, sessionId)) {
+    await changeStatus(userId, sessionId, ["grading", "report_failed"], "completed");
+    return;
+  }
+  if (session.status !== "grading") {
+    log().warn({ status: session.status }, "report job skipped: session is not grading");
+    return;
+  }
+  // Restart the stale-reclaim clock from the start of this attempt.
+  await changeStatus(userId, sessionId, ["grading"], "grading");
 
   const breakdown = buildBreakdown(session.questions);
-  if (breakdown.length === 0) throw badRequest("No answers to generate report from");
-
-  // Claim the session so two requests can't generate two reports. completedAt
-  // is stored with the 'grading' status BEFORE the duration is computed (P6)
-  // and kept on a retry. A session stuck in 'grading' is reclaimed once stale.
   const completedAt = session.completedAt ?? new Date();
-  if (!(await claimSessionForReport(userId, sessionId, completedAt))) {
-    throw conflict("Your report is already being generated. Please wait a moment.");
-  }
-
-  let report;
   try {
-    const ctx = await getCandidateContext(userId);
+    const candidate = await getCandidateContext(userId);
     const { object: reportData } = await getLLMProvider().generateObject({
       schema: reportSchema,
-      ...buildReportPrompt({ ctx, session, questions: breakdown }),
+      ...buildReportPrompt({ ctx: candidate, session, questions: breakdown }),
     });
 
     const startedAt = session.startedAt ?? (session as { createdAt?: Date }).createdAt ?? completedAt;
@@ -68,7 +100,7 @@ export async function completeSession(userId: string, session: SessionRecord): P
       Math.round((completedAt.getTime() - new Date(startedAt).getTime()) / 60000),
     );
 
-    report = await createReportOnce(userId, sessionId, {
+    await createReportOnce(userId, sessionId, {
       overallScore: reportData.overall_score,
       recommendation: reportData.recommendation ?? recommendationFor(reportData.overall_score),
       summary: reportData.summary,
@@ -79,16 +111,25 @@ export async function completeSession(userId: string, session: SessionRecord): P
       questionsAnswered: breakdown.length,
     } as Parameters<typeof createReportOnce>[2]);
   } catch (error) {
-    await changeStatus(userId, sessionId, ["grading"], "report_failed").catch(() => {});
+    // A retryable failure with attempts left stays 'grading' so the queue redelivers it.
+    if (!(describeError(error).retryable && ctx.attempt < ctx.maxAttempts)) {
+      await changeStatus(userId, sessionId, ["grading"], "report_failed").catch(() => {});
+    }
     throw error;
   }
 
-  // The report is saved: from here a failure must never mark the session
-  // report_failed. A later call finds the report and completes the session.
+  // The report is saved: a failure here must never mark the session report_failed.
   await changeStatus(userId, sessionId, ["grading"], "completed").catch(() => {
     log().error("could not mark the session completed; a repeat request will");
   });
-  return { reportId: String(report!._id) };
+}
+
+/** Where a session's report stands, for polling. */
+export async function getReportStatus(userId: string, sessionId: string) {
+  const session = await findSession(userId, sessionId);
+  if (!session) throw notFound("Session not found.");
+  const reportId = await getReportIdForSession(userId, sessionId);
+  return { status: session.status, reportId };
 }
 
 /** The report plus a little session context, for the report page. */

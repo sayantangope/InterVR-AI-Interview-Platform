@@ -19,6 +19,7 @@
   "dependencies": {
     "@ai-sdk/google": "^3.0.34",
     "@aws-sdk/client-s3": "^3.1193.0",
+    "@aws-sdk/client-sqs": "^3.1193.0",
     "@aws-sdk/s3-request-presigner": "^3.1193.0",
     "@clerk/nextjs": "^7.15.2",
     "@clerk/themes": "^2.4.57",
