@@ -37,7 +37,7 @@ export function NavLinks({ isSignedIn }: NavLinksProps) {
           {/* Clerk's "Manage account" is hidden: profile and account updates live on /profile. */}
           <UserButton
             appearance={{
-              elements: { userButtonPopoverActionButton__manageAccount: "hidden" },
+              elements: { userButtonPopoverActionButton__manageAccount: { display: "none" } },
             }}
           >
             <UserButton.MenuItems>
