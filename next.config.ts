@@ -23,6 +23,8 @@ function posthogProxy(): NextConfig {
 const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
+  // The end-to-end server builds into its own folder so it can run next to `pnpm dev`.
+  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   ...posthogProxy(),
 };
 

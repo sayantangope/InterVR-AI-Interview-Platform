@@ -12,6 +12,8 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-test-module-mocks --import tsx --import ./src/test/setup-env.ts --test \"src/**/*.test.ts\" \"src/**/*.test.tsx\" \"scripts/**/*.test.ts\" \"lambdas/**/*.test.ts\"",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install chromium",
     "db:indexes": "node --conditions=react-server --import tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/create-indexes.ts",
     "eval": "node --conditions=react-server --import tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/eval.ts",
     "seed": "node --conditions=react-server --import tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/seed.ts"
@@ -61,6 +63,8 @@
   "devDependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1193.0",
     "@aws-sdk/client-sfn": "^3.1193.0",
+    "@clerk/testing": "^2.3.21",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/aws-lambda": "^8.10.165",
     "@types/node": "^20",
