@@ -2,6 +2,22 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 
+// MediaPipe reports an informational line through console.error when its CPU
+// delegate starts, which Next's dev overlay shows as an error. Drop only that
+// message; every other console.error passes through unchanged.
+const MEDIAPIPE_INFO = "Created TensorFlow Lite XNNPACK delegate";
+if (typeof window !== "undefined") {
+  const w = window as Window & { __mediapipeLogFilter?: boolean };
+  if (!w.__mediapipeLogFilter) {
+    w.__mediapipeLogFilter = true;
+    const original = console.error;
+    console.error = (...args: unknown[]) => {
+      if (typeof args[0] === "string" && args[0].includes(MEDIAPIPE_INFO)) return;
+      original.apply(console, args);
+    };
+  }
+}
+
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 export interface AntiCheatStatus {
