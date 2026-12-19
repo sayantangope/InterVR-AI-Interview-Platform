@@ -2,6 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { Group as PanelGroup, Panel, Separator as PanelResizeHandle } from "react-resizable-panels";
+import { CameraMicConsent } from "@/components/CameraMicConsent";
 import IntegrityViolationOverlay from "@/components/IntegrityViolationOverlay";
 import AvatarPanel from "@/components/interview/AvatarPanel";
 import CodePanel, { CodeCounterBanner } from "@/components/interview/CodePanel";
@@ -10,6 +11,7 @@ import ReadyScreen from "@/components/interview/ReadyScreen";
 import StatusBar from "@/components/interview/StatusBar";
 import { CompletionScreen, ErrorScreen, LoadingScreen } from "@/components/interview/StatusScreens";
 import { useAnswerRecording } from "@/hooks/useAnswerRecording";
+import { useCameraMicConsent } from "@/hooks/useCameraMicConsent";
 import { useElapsedTimer } from "@/hooks/useElapsedTimer";
 import { useInterviewFlow } from "@/hooks/useInterviewFlow";
 import { useInterviewMachine } from "@/hooks/useInterviewMachine";
@@ -24,6 +26,7 @@ export default function InterviewRoomPage() {
   const sessionId = useParams().sessionId as string;
   const router = useRouter();
 
+  const consent = useCameraMicConsent();
   const machine = useInterviewMachine();
   const { state, legacyPhase: phase } = machine;
   const recording = useAnswerRecording();
@@ -39,7 +42,7 @@ export default function InterviewRoomPage() {
     enterFullscreen: lock.enterFullscreen,
     flushPendingEvents: proctor.flushPending,
     startWebcam: proctor.startWebcam,
-    canStart: stage.avatarStatus !== "loading",
+    canStart: stage.avatarStatus !== "loading" && consent.status === "granted",
   });
 
   const toDashboard = () => router.push("/dashboard");
@@ -76,7 +79,17 @@ export default function InterviewRoomPage() {
       onAvatarStatusChange={stage.setAvatarStatus}
     />
   );
-  const readyScreen = (
+  // Camera and microphone are only requested after the notice is accepted (PRD 1.5);
+  // opening an interview link directly lands here too.
+  const readyScreen = consent.status === "needed" ? (
+    <CameraMicConsent
+      onAccept={() => void consent.accept()}
+      onDecline={toDashboard}
+      declineLabel="Back to dashboard"
+      pending={consent.pending}
+      error={consent.error}
+    />
+  ) : (
     <ReadyScreen
       topic={state.session?.topic}
       difficulty={state.session?.difficulty}

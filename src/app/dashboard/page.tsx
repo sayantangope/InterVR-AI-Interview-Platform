@@ -32,6 +32,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api-client";
+import { CameraMicConsent } from "@/components/CameraMicConsent";
+import { useCameraMicConsent } from "@/hooks/useCameraMicConsent";
 import { isOutOfQuota, quotaText, type Quota } from "@/lib/interview/quota-text";
 import { JD_MAX_CHARS } from "@/lib/interview/jd";
 import { parsePrefill } from "@/lib/interview/prefill";
@@ -149,6 +151,8 @@ export default function DashboardPage() {
   const [tone, setTone] = useState("Strict");
   const [interviewer, setInterviewer] = useState<InterviewerId>(DEFAULT_INTERVIEWER);
   const [isStarting, setIsStarting] = useState(false);
+  const consent = useCameraMicConsent();
+  const consentGranted = consent.status === "granted";
   const [jdText, setJdText] = useState("");
   const [prefilled, setPrefilled] = useState(false);
 
@@ -316,6 +320,7 @@ export default function DashboardPage() {
       router.push(`/interview/${session.id}`);
     } catch (error: any) {
       toast.dismiss("gen-questions");
+      if (error instanceof ApiError && error.code === "consent_required") consent.require(); // ask again
       toast.error(error.message || "Something went wrong.");
     } finally {
       setIsStarting(false);
@@ -332,6 +337,8 @@ export default function DashboardPage() {
   const [latency, setLatency] = useState<number | null>(null);
 
   useEffect(() => {
+    // Never ask the browser for the camera or microphone before the notice is accepted (PRD 1.5).
+    if (!consentGranted) return;
     let mounted = true;
 
     const checkHardware = async () => {
@@ -369,12 +376,12 @@ export default function DashboardPage() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [consentGranted]);
 
   // Camera stream toggle
   useEffect(() => {
     let stream: MediaStream | null = null;
-    if (showCamera && videoRef.current) {
+    if (showCamera && consentGranted && videoRef.current) {
       navigator.mediaDevices
         .getUserMedia({ video: true })
         .then((s) => {
@@ -388,7 +395,7 @@ export default function DashboardPage() {
     return () => {
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [showCamera]);
+  }, [showCamera, consentGranted]);
 
   const userFirstName = userData?.full_name?.split(" ")[0] || "Guest";
   const userRole = userData?.tech_stack || "Candidate";
@@ -428,7 +435,7 @@ export default function DashboardPage() {
           {/* Left: User Profile / Camera Card */}
           <Card
             className="bg-card/80 border-border shadow-xl backdrop-blur-xl rounded-[2rem] relative overflow-hidden cursor-pointer group"
-            onClick={() => setShowCamera((prev) => !prev)}
+            onClick={() => consentGranted && setShowCamera((prev) => !prev)}
           >
             {/* <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-secondary to-transparent opacity-50" /> */}
             <CardContent className="p-10 flex flex-col items-center h-full">
@@ -707,7 +714,7 @@ export default function DashboardPage() {
                   ref={buttonRef}
                   onClick={startSimulation}
                   onMouseMove={handleMouseMove}
-                  disabled={isStarting || outOfQuota}
+                  disabled={isStarting || outOfQuota || !consentGranted}
                   aria-describedby={quota ? "quota-status" : undefined}
                   className="group relative overflow-hidden w-full md:w-2/3 h-16 text-lg font-bold rounded-full bg-primary hover:bg-primary/90 text-primary-foreground transition-all duration-300 shadow-[0_8px_20px_rgba(249,115,22,0.3)] hover:shadow-[0_12px_25px_rgba(249,115,22,0.4)] disabled:opacity-70 disabled:cursor-not-allowed border-none"
                 >
@@ -736,6 +743,11 @@ export default function DashboardPage() {
                   </p>
                 )}
 
+                {consent.status === "needed" && (
+                  <CameraMicConsent onAccept={() => void consent.accept()} pending={consent.pending} error={consent.error} />
+                )}
+
+                {consentGranted && (
                 <div className="flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-muted-foreground bg-background/50 px-6 py-3 rounded-full border border-border shadow-sm">
                   <div className="flex items-center gap-2">
                     <div
@@ -775,6 +787,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
                 </div>
+                )}
               </div>
             </CardContent>
           </Card>
