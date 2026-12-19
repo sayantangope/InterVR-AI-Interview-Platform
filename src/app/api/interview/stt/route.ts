@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[STT] Request failed:", error);
     return NextResponse.json({
-      error: signal.aborted ? "Transcription took too long. Your recording is saved; retry or record again." : error instanceof Error ? error.message : "Transcription failed. Please retry.",
+      error: signal.aborted ? "Transcription took too long. Your recording is saved; retry or record again." : "Transcription failed. Please retry.",
     }, { status: signal.aborted ? 504 : 502 });
   }
 }
