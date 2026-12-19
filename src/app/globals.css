@@ -5,6 +5,11 @@
 /* Lets Tailwind utilities override Clerk component styles (see AppClerkProvider). */
 @layer theme, base, clerk, components, utilities;
 
+/* We replace Clerk's "Manage account" with our own /profile account form. */
+.cl-userButtonPopoverActionButton__manageAccount {
+  display: none !important;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 :root {
