@@ -2,6 +2,7 @@ import "server-only";
 import { connectDb } from "@/lib/db";
 import { deleteAllForUser, insertEvents, summarize, type NewIntegrityEvent } from "./repo";
 import type { IntegrityEventInput } from "./schemas";
+import { trustScoreFrom } from "./trust";
 
 // Head pose / gaze limits. The client's own flags are never trusted: they are re-checked here.
 const YAW_THRESHOLD = 15;
@@ -49,6 +50,12 @@ export async function recordEvents(userId: string, sessionId: string, events: In
 export async function summarizeIntegrity(userId: string, sessionId: string) {
   await connectDb();
   return summarize(userId, sessionId);
+}
+
+/** Integrity summary plus the 0-100 trust score derived from it. */
+export async function computeTrust(userId: string, sessionId: string) {
+  const summary = await summarizeIntegrity(userId, sessionId);
+  return { summary, trustScore: trustScoreFrom(summary) };
 }
 
 export async function deleteUserData(userId: string): Promise<void> {
