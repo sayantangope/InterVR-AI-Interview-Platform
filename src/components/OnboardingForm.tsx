@@ -14,6 +14,8 @@ import {
   User as UserIcon,
   FileText,
 } from "lucide-react";
+import Link from "next/link";
+import { api } from "@/lib/api-client";
 import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-client";
 
 const onboardingSchema = z.object({
@@ -24,6 +26,7 @@ const onboardingSchema = z.object({
   yearOfStudy: z.string().min(1, "Please select an option"),
   cgpa: z.number().min(0).max(10, "CGPA cannot exceed 10").optional(),
   techStack: z.string().min(1, "Please select a target role"),
+  acceptTerms: z.boolean().refine((v) => v, "Please accept the Terms and Privacy Policy to continue"),
 });
 
 type OnboardingValues = z.infer<typeof onboardingSchema>;
@@ -71,6 +74,7 @@ export function OnboardingForm() {
       yearOfStudy: "",
       cgpa: undefined,
       techStack: "",
+      acceptTerms: false,
     },
   });
 
@@ -109,7 +113,8 @@ export function OnboardingForm() {
     }
   };
 
-  const onSubmit = async (data: OnboardingValues) => {
+  const onSubmit = async ({ acceptTerms, ...data }: OnboardingValues) => {
+    if (!acceptTerms) return; // the form schema already blocks this
     if (!file) {
       toast.error("Please upload your resume");
       return;
@@ -121,7 +126,9 @@ export function OnboardingForm() {
       // 1. Upload the resume (the server validates it and chooses the key)
       const resumeId = await uploadResume(file);
 
-      // 2. Save onboarding details to the profile
+      // 2. Record the Terms / Privacy acceptance (the server stores the version and time),
+      //    then save the onboarding details; finishing onboarding needs that record.
+      await api("/me/consents", { method: "POST", json: { kind: "terms" }, fallback: "Could not save your acceptance." });
       await saveProfile(data);
 
       // 3. Fire-and-forget: parse the resume with Gemini in the background
@@ -380,6 +387,34 @@ export function OnboardingForm() {
               )}
             </div>
           </div>
+        </div>
+
+        {/* Terms */}
+        <div className="space-y-2">
+          <label className="flex items-start gap-3 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              {...register("acceptTerms")}
+              aria-describedby={errors.acceptTerms ? "accept-terms-error" : undefined}
+              className="mt-1 h-4 w-4 rounded border-slate-300 accent-orange-500"
+            />
+            <span>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold text-orange-600 underline">
+                Terms of Service
+              </Link>{" "}
+              and the{" "}
+              <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-orange-600 underline">
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+          {errors.acceptTerms && (
+            <p id="accept-terms-error" role="alert" className="text-sm text-red-500">
+              {errors.acceptTerms.message}
+            </p>
+          )}
         </div>
 
         {/* Submit */}
