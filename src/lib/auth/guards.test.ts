@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Types } from "mongoose";
 import { z } from "zod";
-import { ModelOutputError } from "@/lib/model-output";
+import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
 import { AuthError, makeGuards, toErrorResponse } from "./guards.core";
 
 const SESSION_ID = new Types.ObjectId().toString();
@@ -98,6 +98,20 @@ describe("toErrorResponse", () => {
     const res = toErrorResponse(new ModelOutputError());
     assert.equal(res.status, 502);
     assert.equal((await res.json()).code, "bad_model_output");
+  });
+
+  it("maps an open circuit breaker to 503 and a provider timeout to 504, with safe messages", async () => {
+    const unavailable = toErrorResponse(new AiUnavailableError("internal detail: gemini breaker open"));
+    assert.equal(unavailable.status, 503);
+    const u = await unavailable.json();
+    assert.equal(u.code, "ai_unavailable");
+    assert.ok(!JSON.stringify(u).includes("internal detail"));
+
+    const timeout = toErrorResponse(new AiTimeoutError("internal detail"));
+    assert.equal(timeout.status, 504);
+    const t = await timeout.json();
+    assert.equal(t.code, "ai_timeout");
+    assert.ok(!JSON.stringify(t).includes("internal detail"));
   });
 
   it("hides the message of unexpected errors", async () => {

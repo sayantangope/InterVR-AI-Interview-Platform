@@ -7,12 +7,17 @@ const load = () => import("./retry");
 const http = (statusCode: number) => Object.assign(new Error("x"), { statusCode });
 const noSleep = { sleep: async () => {}, random: () => 0.5 };
 
-test("only 5xx, 408 and 429 are retryable", async () => {
-  const { isRetryableStatus } = await load();
-  for (const code of [500, 502, 503, 504, 408, 429]) assert.equal(isRetryableStatus(http(code)), true, String(code));
-  for (const code of [400, 401, 403, 404, 409]) assert.equal(isRetryableStatus(http(code)), false, String(code));
-  assert.equal(isRetryableStatus(new Error("no status")), false);
-  assert.equal(isRetryableStatus(null), false);
+test("only 5xx, 408, 429 and retryable network failures are transient", async () => {
+  const { isTransientProviderError } = await load();
+  for (const code of [500, 502, 503, 504, 408, 429]) assert.equal(isTransientProviderError(http(code)), true, String(code));
+  for (const code of [400, 401, 403, 404, 409]) assert.equal(isTransientProviderError(http(code)), false, String(code));
+  assert.equal(isTransientProviderError(new Error("no status")), false);
+  // A network failure: the SDK's APICallError has no status but is marked retryable.
+  const net = (retryable: boolean) => Object.assign(new Error("fetch failed"), { name: "AI_APICallError", isRetryable: retryable });
+  assert.equal(isTransientProviderError(net(true)), true);
+  assert.equal(isTransientProviderError(net(false)), false);
+  assert.equal(isTransientProviderError(Object.assign(new Error("t"), { name: "TimeoutError" })), false);
+  assert.equal(isTransientProviderError(null), false);
 });
 
 test("backoff doubles per attempt, is jittered between half and full, and is capped", async () => {

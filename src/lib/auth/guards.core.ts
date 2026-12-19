@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import type { Types } from "mongoose";
 import { InvalidIdError, toObjectId } from "@/modules/ids";
-import { ModelOutputError } from "@/lib/model-output";
+import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
 
 export type AuthErrorCode = "unauthenticated" | "forbidden" | "not_found";
 
@@ -75,6 +75,18 @@ export function toErrorResponse(err: unknown): NextResponse {
     return NextResponse.json(
       { error: "The AI service returned an unusable response. Please retry.", code: "bad_model_output" },
       { status: 502 },
+    );
+  }
+  if (err instanceof AiUnavailableError) {
+    return NextResponse.json(
+      { error: "The AI service is temporarily unavailable. Please retry in a moment.", code: "ai_unavailable" },
+      { status: 503 },
+    );
+  }
+  if (err instanceof AiTimeoutError) {
+    return NextResponse.json(
+      { error: "The AI service took too long to respond. Please retry.", code: "ai_timeout" },
+      { status: 504 },
     );
   }
   // Log only the error type: messages can contain personal data.

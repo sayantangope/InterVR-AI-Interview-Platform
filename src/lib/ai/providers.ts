@@ -3,8 +3,12 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { generateObject } from "ai";
 import type { ZodType } from "zod";
 import { GEMINI_MODEL } from "@/lib/ai-model";
-import { ModelOutputError } from "@/lib/model-output";
-import { withRetry, type RetryOptions } from "./retry";
+import { AiTimeoutError, AiUnavailableError, ModelOutputError } from "@/lib/model-output";
+import { CircuitBreaker } from "./breaker";
+import { isTransientProviderError, withRetry, type RetryOptions } from "./retry";
+
+/** PRD 6: LLM calls time out after 20 s (per attempt). */
+export const DEFAULT_LLM_TIMEOUT_MS = 20_000;
 
 export interface LLMFile {
   data: Buffer;
@@ -20,6 +24,7 @@ export interface LLMRequest<T> {
   files?: LLMFile[];
   /** Cancels the call (e.g. the HTTP request's own signal). */
   signal?: AbortSignal;
+  /** Per-attempt limit. Defaults to DEFAULT_LLM_TIMEOUT_MS. */
   timeoutMs?: number;
   /**
    * Extra attempts after a 5xx/408/429, with exponential backoff and jitter.
@@ -60,6 +65,11 @@ export function isUnusableOutputError(error: unknown): boolean {
   return error instanceof Error && UNUSABLE_OUTPUT.has(error.name);
 }
 
+function isAbortOrTimeout(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === "TimeoutError" || name === "AbortError";
+}
+
 export class GeminiProvider implements LLMProvider {
   readonly name = "gemini";
   readonly model = GEMINI_MODEL;
@@ -75,7 +85,7 @@ export class GeminiProvider implements LLMProvider {
       const result = await withRetry(
         () => {
           // Each attempt gets its own timeout; the caller's signal covers them all.
-          const signals = [request.signal, request.timeoutMs ? AbortSignal.timeout(request.timeoutMs) : undefined];
+          const signals = [request.signal, AbortSignal.timeout(request.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS)];
           const active = signals.filter((s): s is AbortSignal => Boolean(s));
           return generateObject({
             model: this.client!(this.model),
@@ -116,21 +126,94 @@ export class GeminiProvider implements LLMProvider {
     } catch (error) {
       // Never attach the SDK error: it carries the raw model text (candidate data).
       if (isUnusableOutputError(error)) throw new ModelOutputError();
+      // Our own deadline fired (the caller did not cancel): a timeout, not a crash.
+      if (!request.signal?.aborted && isAbortOrTimeout(error)) throw new AiTimeoutError();
       throw error;
     }
   }
 }
 
+/**
+ * Wraps one or more providers (primary first) with a circuit breaker each.
+ *
+ * - A provider whose breaker is open is skipped.
+ * - A transient failure (5xx/408/429, network error, timeout) counts against
+ *   that provider's breaker and falls through to the next provider.
+ * - Anything else (unusable output, a 4xx, the caller cancelling) is rethrown
+ *   at once: another provider would not fix it.
+ * - If every provider was skipped, throws AiUnavailableError (a 503).
+ */
+export class ResilientProvider implements LLMProvider {
+  private readonly breakers: Map<LLMProvider, CircuitBreaker>;
+
+  constructor(
+    private readonly providers: LLMProvider[],
+    makeBreaker: () => CircuitBreaker = () => new CircuitBreaker(),
+  ) {
+    if (providers.length === 0) throw new Error("ResilientProvider needs at least one provider.");
+    this.breakers = new Map(providers.map((p) => [p, makeBreaker()]));
+  }
+
+  get name() {
+    return this.providers[0].name;
+  }
+  get model() {
+    return this.providers[0].model;
+  }
+
+  async generateObject<T>(request: LLMRequest<T>): Promise<LLMResult<T>> {
+    let lastError: unknown;
+    let attempted = false;
+    for (const provider of this.providers) {
+      const breaker = this.breakers.get(provider)!;
+      if (!breaker.canRequest()) continue;
+      attempted = true;
+      try {
+        const result = await provider.generateObject(request);
+        breaker.onSuccess();
+        return result;
+      } catch (error) {
+        if (error instanceof AiTimeoutError || isTransientProviderError(error)) {
+          breaker.onFailure();
+          lastError = error;
+          continue; // fall back to the next provider, if any
+        }
+        breaker.onNeutral();
+        throw error;
+      }
+    }
+    if (!attempted) throw new AiUnavailableError();
+    throw lastError;
+  }
+}
+
+const REGISTRY: Record<string, () => LLMProvider> = {
+  gemini: () => new GeminiProvider(),
+};
+
+function createProvider(name: string): LLMProvider {
+  const make = REGISTRY[name];
+  if (!make) throw new Error(`Unknown LLM provider "${name}".`);
+  return make();
+}
+
 let cached: LLMProvider | undefined;
 
-/** The provider for this process, chosen by LLM_PROVIDER (default: gemini). */
+/**
+ * The provider for this process: LLM_PROVIDER first (default gemini), then the
+ * comma-separated LLM_FALLBACK_PROVIDERS in order. Register a new provider in
+ * REGISTRY to make it available.
+ */
 export function getLLMProvider(): LLMProvider {
   if (cached) return cached;
-  const name = process.env.LLM_PROVIDER || "gemini";
-  switch (name) {
-    case "gemini":
-      return (cached = new GeminiProvider());
-    default:
-      throw new Error(`Unknown LLM_PROVIDER "${name}".`);
-  }
+  const names = [
+    process.env.LLM_PROVIDER || "gemini",
+    ...(process.env.LLM_FALLBACK_PROVIDERS ?? "").split(",").map((n) => n.trim()),
+  ].filter((n, i, all) => n && all.indexOf(n) === i);
+  return (cached = new ResilientProvider(names.map(createProvider)));
+}
+
+/** Tests only: forget the cached provider so env changes take effect. */
+export function resetLLMProviderForTests(): void {
+  cached = undefined;
 }

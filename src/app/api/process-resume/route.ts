@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
             schema: parsedResumeSchema,
             ...buildResumePrompt(),
             files: [{ data: pdf, mediaType: "application/pdf" }],
+            timeoutMs: 45_000, // reading a whole PDF takes longer than the 20 s default
         });
 
         // 4. Store the structured data on the resume
