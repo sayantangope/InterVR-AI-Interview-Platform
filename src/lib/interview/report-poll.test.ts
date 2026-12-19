@@ -60,3 +60,18 @@ test("stops when aborted", async () => {
     { name: "AbortError" },
   );
 });
+
+test("reports each new pipeline step once", async () => {
+  const seen: string[] = [];
+  await waitForReport("s", {
+    fetchStatus: sequence(
+      { status: "grading", reportId: null, step: "scoring" },
+      { status: "grading", reportId: null, step: "scoring" },
+      { status: "grading", reportId: null, step: "writing" },
+      { status: "completed", reportId: "r1", step: null },
+    ),
+    sleep: noSleep,
+    onProgress: (s) => seen.push(s),
+  });
+  assert.deepEqual(seen, ["scoring", "writing"]);
+});

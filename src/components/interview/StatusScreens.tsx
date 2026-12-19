@@ -29,17 +29,45 @@ export function ErrorScreen({ message, onBack }: { message: string; onBack: () =
   );
 }
 
+export const REPORT_PROGRESS_STEPS = [
+  { key: "scoring", label: "Scoring your answers" },
+  { key: "integrity", label: "Checking interview integrity" },
+  { key: "writing", label: "Writing your feedback" },
+  { key: "saving", label: "Saving your report" },
+] as const;
+
+/** The report pipeline's steps: done, current (aria-current) and still to do. Shows nothing until the server reports a step. */
+export function ReportProgress({ step }: { step: string }) {
+  const current = REPORT_PROGRESS_STEPS.findIndex((s) => s.key === step);
+  if (current < 0) return null;
+  return (
+    <ol className="space-y-1 text-left text-sm" aria-label="Report progress">
+      {REPORT_PROGRESS_STEPS.map((s, i) => (
+        <li
+          key={s.key}
+          aria-current={i === current ? "step" : undefined}
+          className={i === current ? "font-semibold text-foreground" : i < current ? "text-muted-foreground" : "text-muted-foreground/60"}
+        >
+          <span aria-hidden="true">{i < current ? "✓" : i === current ? "›" : "·"}</span> {s.label}
+          {i < current && <span className="sr-only"> (done)</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 interface CompletionScreenProps {
   answeredCount: number;
   avgScore: number;
   reportId: string | null;
   reportError: string;
+  reportStep?: string;
   onViewReport: () => void;
   onRetryReport: () => void;
   onBack: () => void;
 }
 
-export function CompletionScreen({ answeredCount, avgScore, reportId, reportError, onViewReport, onRetryReport, onBack }: CompletionScreenProps) {
+export function CompletionScreen({ answeredCount, avgScore, reportId, reportError, reportStep = "", onViewReport, onRetryReport, onBack }: CompletionScreenProps) {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center">
       <div className="flex flex-col items-center gap-6 text-center max-w-md px-4">
@@ -66,9 +94,12 @@ export function CompletionScreen({ answeredCount, avgScore, reportId, reportErro
             <button onClick={onRetryReport} className="rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground">Retry report</button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 text-muted-foreground font-medium">
-            <Loader2 className="w-5 h-5 animate-spin text-primary" />
-            Generating your report...
+          <div className="space-y-3" role="status" aria-live="polite">
+            <div className="flex items-center justify-center gap-2 text-muted-foreground font-medium">
+              <Loader2 className="w-5 h-5 animate-spin text-primary" />
+              Generating your report...
+            </div>
+            <ReportProgress step={reportStep} />
           </div>
         )}
         <button

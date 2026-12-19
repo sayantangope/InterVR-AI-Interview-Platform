@@ -57,7 +57,10 @@ export function useInterviewFlow(deps: FlowDeps) {
         fallback: "Could not generate your report.",
       });
       // 202 means the report is queued: poll until it is ready.
-      const reportId = data.reportId ?? (await waitForReport(sessionId, { signal: pollAbortRef.current.signal }));
+      const reportId = data.reportId ?? (await waitForReport(sessionId, {
+          signal: pollAbortRef.current.signal,
+          onProgress: (step) => send({ type: "REPORT_PROGRESS", step }),
+        }));
       send({ type: "REPORT_READY", reportId });
     } catch (error) {
       send({

@@ -67,7 +67,7 @@ const questionSchema = new Schema(
   { _id: false },
 );
 
-export const REPORT_STEPS = ["scoring", "integrity", "writing", "saving", "emailing"] as const;
+export const REPORT_STEPS = ["scoring", "integrity", "writing", "saving"] as const;
 export type ReportStep = (typeof REPORT_STEPS)[number];
 
 /** The LLM's report, held on the session between pipeline steps so a retry never calls the LLM twice. */
