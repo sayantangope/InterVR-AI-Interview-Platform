@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
 // Next 16 uses proxy.ts (middleware.ts is deprecated). Signed-out visitors to
@@ -15,6 +16,11 @@ const isProtectedPage = createRouteMatcher([
 
 export default clerkMiddleware(async (auth, req) => {
   if (isProtectedPage(req)) await auth.protect();
+  // Signed-in users never see the landing page: send them to the dashboard.
+  if (req.nextUrl.pathname === "/") {
+    const { userId } = await auth();
+    if (userId) return NextResponse.redirect(new URL("/dashboard", req.url));
+  }
 });
 
 export const config = {

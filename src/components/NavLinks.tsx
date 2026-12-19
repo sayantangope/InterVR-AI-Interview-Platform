@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { UserButton } from "@clerk/nextjs";
-import { User as UserIcon } from "lucide-react";
+import { useClerk, useUser } from "@clerk/nextjs";
+import { LogOut } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ModeToggle } from "./ModeToggle";
 
 interface NavLinksProps {
@@ -12,6 +13,9 @@ interface NavLinksProps {
 
 export function NavLinks({ isSignedIn }: NavLinksProps) {
   const pathname = usePathname();
+  const { user } = useUser();
+  const { signOut } = useClerk();
+  const initials = (user?.fullName || user?.username || "U").trim().charAt(0).toUpperCase();
 
   return (
     <div className="flex items-center gap-4">
@@ -26,20 +30,22 @@ export function NavLinks({ isSignedIn }: NavLinksProps) {
               Dashboard
             </Link>
           )}
-          {pathname !== "/profile" && (
-            <Link
-              href="/profile"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Profile
-            </Link>
-          )}
-          {/* Clerk's "Manage account" is hidden: profile and account updates live on /profile. */}
-          <UserButton>
-            <UserButton.MenuItems>
-              <UserButton.Link label="Edit profile" labelIcon={<UserIcon className="h-4 w-4" />} href="/profile" />
-            </UserButton.MenuItems>
-          </UserButton>
+          {/* The avatar goes straight to the profile page (no Clerk menu). */}
+          <Link href="/profile" aria-label="Open your profile" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={user?.imageUrl} alt="" />
+              <AvatarFallback>{initials}</AvatarFallback>
+            </Avatar>
+          </Link>
+          <button
+            type="button"
+            onClick={() => signOut({ redirectUrl: "/" })}
+            aria-label="Sign out"
+            title="Sign out"
+            className="text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
         </>
       ) : (
         <>
