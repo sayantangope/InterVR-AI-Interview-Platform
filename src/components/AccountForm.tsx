@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { KeyRound, Loader2, UserCog } from "lucide-react";
 
 interface AccountFormProps {
+  initialName: string;
   initialUsername: string | null;
   initialPasswordEnabled: boolean;
   email: string;
@@ -14,7 +15,8 @@ const inputClass =
   "w-full bg-background border border-input rounded-xl px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-ring transition-all";
 
 /** Username / password update. Calls our API, which calls Clerk's backend API. */
-export function AccountForm({ initialUsername, initialPasswordEnabled, email }: AccountFormProps) {
+export function AccountForm({ initialName, initialUsername, initialPasswordEnabled, email }: AccountFormProps) {
+  const [name, setName] = useState(initialName);
   const [username, setUsername] = useState(initialUsername ?? "");
   const [passwordEnabled, setPasswordEnabled] = useState(initialPasswordEnabled);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -25,6 +27,7 @@ export function AccountForm({ initialUsername, initialPasswordEnabled, email }: 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const body: Record<string, string> = {};
+    if (name.trim() && name.trim() !== initialName) body.name = name.trim();
     if (username.trim() && username.trim() !== (initialUsername ?? "")) body.username = username.trim();
     if (newPassword) {
       if (newPassword !== confirm) {
@@ -75,6 +78,19 @@ export function AccountForm({ initialUsername, initialPasswordEnabled, email }: 
           Email
         </label>
         <input id="account-email" value={email} disabled className={`${inputClass} opacity-60`} />
+      </div>
+
+      <div>
+        <label htmlFor="account-name" className="block text-sm font-medium text-muted-foreground mb-2">
+          Full name
+        </label>
+        <input
+          id="account-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoComplete="name"
+          className={inputClass}
+        />
       </div>
 
       <div>

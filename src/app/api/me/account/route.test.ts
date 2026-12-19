@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
+import { Profile } from "@/models";
+import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 
 const env = mockRouteEnv();
-beforeEach(() => {
+before(startTestDb);
+after(stopTestDb);
+beforeEach(async () => {
+  await clearTestDb();
   env.signInAs("user_a");
   env.clerk.passwordEnabled = false;
   env.clerk.passwordOk = true;
@@ -73,4 +78,12 @@ test("Clerk's own rejection (e.g. username taken) is shown as a friendly 422", a
   const res = await patch({ username: "taken_name" });
   assert.equal(res.status, 422);
   assert.equal((await res.json()).error, "That username is taken. Please try another.");
+});
+
+test("updates the name in Clerk and in our profile", async () => {
+  await Profile.create({ userId: "user_a", email: "a@example.com", fullName: "Old Name", onboardingCompleted: true });
+  const res = await patch({ name: "Ada Lovelace King" });
+  assert.equal(res.status, 200);
+  assert.deepEqual(env.clerk.updates[0].params, { firstName: "Ada", lastName: "Lovelace King" });
+  assert.equal((await Profile.findOne({ userId: "user_a" }))?.fullName, "Ada Lovelace King");
 });

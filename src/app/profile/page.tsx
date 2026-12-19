@@ -34,6 +34,7 @@ export default async function ProfilePage() {
           <main className="lg:col-span-2">
             <ProfileForm initialData={userDetails || {}} />
             <AccountForm
+              initialName={userDetails.full_name ?? ""}
               initialUsername={clerkUser?.username ?? null}
               initialPasswordEnabled={Boolean(clerkUser?.passwordEnabled)}
               email={userDetails.email}

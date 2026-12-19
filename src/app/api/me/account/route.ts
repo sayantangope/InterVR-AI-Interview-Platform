@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { clerkClient } from "@clerk/nextjs/server";
 import { isClerkAPIResponseError } from "@clerk/nextjs/errors";
 import { requireUser, toErrorResponse } from "@/lib/auth/guards";
+import { updateEditableProfile } from "@/modules/profile-resume/repo";
 import { AccountError, accountUpdateSchema, updateAccount } from "@/modules/account/clerk-account";
 
 /** Update username / password through Clerk's API (our own "account" form). */
@@ -11,7 +12,9 @@ export async function PATCH(req: NextRequest) {
     const input = accountUpdateSchema.parse(await req.json().catch(() => null));
     const clerk = await clerkClient();
     const result = await updateAccount(clerk.users, userId, input);
-    return NextResponse.json(result);
+    // Keep our own profile's display name in step with Clerk's.
+    if (input.name !== undefined) await updateEditableProfile(userId, { fullName: input.name });
+    return NextResponse.json({ ...result, name: input.name ?? null });
   } catch (err) {
     if (err instanceof AccountError) {
       return NextResponse.json({ error: err.message, code: "account_error" }, { status: err.status });
