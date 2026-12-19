@@ -6,7 +6,9 @@ import toast from "react-hot-toast";
 import { preloadInterviewer } from "@/lib/interviewer/preload";
 import InterviewerChoice from "@/components/interviewer/InterviewerChoice";
 import { DEFAULT_INTERVIEWER, normalizeInterviewer, type InterviewerId } from "@/lib/interviewer/profiles";
-import { canResume, normalizeStatus, STATUS_BADGE, STATUS_TONE_CLASS } from "@/lib/interview/status";
+import { normalizeStatus } from "@/lib/interview/status";
+import { toHistoryRows, type HistoryRow } from "@/lib/interview/history";
+import SessionHistoryTable from "@/components/SessionHistoryTable";
 import {
   History,
   Mic,
@@ -65,7 +67,7 @@ const MONTH_NAMES = [
 ];
 const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function StreakCalendar({ recentInterviews }: { recentInterviews: any[] }) {
+function StreakCalendar({ recentInterviews }: { recentInterviews: HistoryRow[] }) {
   const today = new Date();
   const year = today.getFullYear();
   const month = today.getMonth();
@@ -157,7 +159,7 @@ export default function DashboardPage() {
   };
 
   const [userData, setUserData] = useState<any>(null);
-  const [recentInterviews, setRecentInterviews] = useState<any[]>([]);
+  const [recentInterviews, setRecentInterviews] = useState<HistoryRow[]>([]);
   const [stats, setStats] = useState({
     confidenceScore: 0,
     gazeScore: 0,
@@ -204,24 +206,7 @@ export default function DashboardPage() {
         if (quotaRes.status === "fulfilled") setQuota(quotaRes.value.quota);
         const sessData: any[] = sessionsRes.value.sessions;
 
-        // Map sessions to UI format
-        const mappedInterviews = (sessData || []).map((sess: any) => {
-          const report = sess.reports?.[0];
-          return {
-            id: sess.id,
-            reportId: report?.id || null,
-            date: new Date(sess.created_at).toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            }),
-            type: sess.topic,
-            persona: sess.tone,
-            score: report ? `${report.overall_score}%` : "Pending",
-            rawScore: report?.overall_score || 0,
-            status: normalizeStatus(sess.status),
-          };
-        });
+        const mappedInterviews = toHistoryRows(sessData || []);
         setRecentInterviews(mappedInterviews);
 
         // Calculate Stats
@@ -941,117 +926,7 @@ export default function DashboardPage() {
           <h3 className="text-lg font-bold mb-4 tracking-tight text-foreground">
             Recent Sessions
           </h3>
-          <Card className="bg-card/80 border-border shadow-md backdrop-blur-md overflow-hidden relative min-h-[150px] rounded-xl">
-            {loading && (
-              <div className="absolute inset-0 bg-background/60 backdrop-blur-sm z-10 flex flex-col items-center justify-center gap-3">
-                <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
-                <span className="text-sm font-medium text-muted-foreground">
-                  Loading history...
-                </span>
-              </div>
-            )}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm text-left">
-                <thead className="text-xs text-muted-foreground uppercase bg-muted/50 border-b border-border">
-                  <tr>
-                    <th className="px-6 py-4 font-bold">Date</th>
-                    <th className="px-6 py-4 font-bold">Type</th>
-                    <th className="px-6 py-4 font-bold">Persona</th>
-                    <th className="px-6 py-4 font-bold text-center">Score</th>
-                    <th className="px-6 py-4 font-bold text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {!loading &&
-                    recentInterviews.map((interview) => (
-                      <tr
-                        key={interview.id}
-                        className="border-b border-border/50 last:border-0 hover:bg-muted/50 transition-colors"
-                      >
-                        <td className="px-6 py-4 text-muted-foreground font-medium whitespace-nowrap">
-                          {interview.date}
-                        </td>
-                        <td className="px-6 py-4 text-foreground font-medium">
-                          {interview.type}
-                        </td>
-                        <td className="px-6 py-4">
-                          <Badge
-                            variant="outline"
-                            className="border-border bg-background text-muted-foreground font-semibold"
-                          >
-                            {interview.persona}
-                          </Badge>
-                        </td>
-                        <td className="px-6 py-4 font-black text-center text-base">
-                          {interview.status === "completed" ? (
-                            <span
-                              className={
-                                interview.rawScore > 85
-                                  ? "text-emerald-500"
-                                  : "text-primary"
-                              }
-                            >
-                              {interview.score}
-                            </span>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className={`${STATUS_TONE_CLASS[STATUS_BADGE[normalizeStatus(interview.status)].tone]} font-semibold`}
-                            >
-                              {STATUS_BADGE[normalizeStatus(interview.status)].label}
-                            </Badge>
-                          )}
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          {interview.status === "completed" &&
-                          interview.reportId ? (
-                            <Button
-                              variant="default"
-                              size="sm"
-                              className="h-8 shadow-[0_4px_10px_rgba(249,115,22,0.2)] bg-primary hover:bg-primary/90 text-primary-foreground rounded-full font-bold px-4"
-                              onClick={() =>
-                                router.push(`/report/${interview.reportId}`)
-                              }
-                            >
-                              View Report
-                            </Button>
-                          ) : canResume(normalizeStatus(interview.status)) ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 shadow-sm border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted rounded-full font-bold px-4 transition-colors"
-                              onClick={() =>
-                                router.push(`/interview/${interview.id}`)
-                              }
-                            >
-                              Resume/Retry
-                            </Button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  {!loading && recentInterviews.length === 0 && (
-                    <tr>
-                      <td colSpan={5} className="px-6 py-12 text-center">
-                        <div className="flex flex-col items-center justify-center gap-2">
-                          <History className="w-8 h-8 text-muted-foreground/50" />
-                          <p className="text-muted-foreground font-bold">
-                            No interviews completed yet.
-                          </p>
-                          <p className="text-muted-foreground/70 text-xs font-medium text-balance max-w-sm mt-1">
-                            When you complete your first mock interview, your
-                            details and report will show up here.
-                          </p>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <SessionHistoryTable interviews={recentInterviews} loading={loading} />
         </div>
       </div>
     </div>
