@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { jobSchema, enqueue, type Job, type JobContext } from "@/lib/queue";
 import { log, runWithRequestContext, bindSession } from "@/lib/logger";
-import { handleReportJob } from "./report";
+import { runReportPipeline } from "./pipeline";
 
 /** Runs one job. The inline scheduler and the Lambda entry point both call this. */
 export async function runJob(input: Job, ctx: JobContext): Promise<void> {
@@ -12,8 +12,8 @@ export async function runJob(input: Job, ctx: JobContext): Promise<void> {
     log().info({ job: job.type, attempt: ctx.attempt }, "job started");
     try {
       switch (job.type) {
-        case "report.generate":
-          await handleReportJob(job, ctx);
+        case "interview.completed":
+          await runReportPipeline(job);
       }
       log().info({ job: job.type }, "job finished");
     } catch (err) {

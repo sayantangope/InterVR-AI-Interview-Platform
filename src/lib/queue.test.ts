@@ -16,7 +16,7 @@ mock.module("@aws-sdk/client-sqs", {
 } as unknown as Parameters<typeof mock.module>[1]);
 
 const SESSION = "507f1f77bcf86cd799439011";
-const job = { type: "report.generate", userId: "user_a", sessionId: SESSION } as const;
+const job = { type: "interview.completed", userId: "user_a", sessionId: SESSION } as const;
 beforeEach(() => {
   sent.length = 0;
   delete process.env.JOBS_MODE;

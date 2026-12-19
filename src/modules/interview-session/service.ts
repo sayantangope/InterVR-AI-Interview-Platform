@@ -11,6 +11,7 @@ import { getCandidateContext, getPlan } from "../profile-resume/service";
 import {
   addAttempt,
   claimForReport,
+  clearReportDraft,
   countOpenSessions,
   createSession as insertSession,
   deleteAllForUser,
@@ -18,17 +19,21 @@ import {
   listSessions,
   setGrading,
   setQuestions,
+  setReportDraft,
+  setReportStep,
   transitionStatus,
   type AttemptInput,
   type GradingInput,
   type NewQuestionInput,
+  type ReportDraft,
+  type ReportStep,
   type SessionRecord,
   type SessionStatus,
 } from "./repo";
 import { questionCountFor, type CreateSessionInput } from "./schemas";
 import { toClientSession, toClientSessionListItem } from "./serializers";
 
-export type { AttemptInput, GradingInput, SessionRecord, SessionStatus };
+export type { AttemptInput, GradingInput, ReportDraft, ReportStep, SessionRecord, SessionStatus };
 
 /** PRD 6: at most this many open interviews per user (enforced with RATE_LIMIT_ENABLED). */
 export const MAX_OPEN_SESSIONS = 3;
@@ -174,4 +179,20 @@ export async function claimSessionForReport(userId: string, sessionId: string, c
 
 export async function deleteUserData(userId: string): Promise<void> {
   await deleteAllForUser(userId);
+}
+
+/** Progress marker for the report pipeline. */
+export async function markReportStep(userId: string, sessionId: string, step: ReportStep) {
+  await connectDb();
+  return setReportStep(userId, sessionId, step);
+}
+
+export async function saveReportDraft(userId: string, sessionId: string, draft: ReportDraft) {
+  await connectDb();
+  return setReportDraft(userId, sessionId, draft);
+}
+
+export async function discardReportDraft(userId: string, sessionId: string) {
+  await connectDb();
+  return clearReportDraft(userId, sessionId);
 }

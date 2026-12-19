@@ -7,7 +7,7 @@ import { getEnv } from "./env";
 /** Jobs carry ids only: handlers reload everything from the database. */
 export const jobSchema = z.discriminatedUnion("type", [
   z.strictObject({
-    type: z.literal("report.generate"),
+    type: z.literal("interview.completed"),
     userId: z.string().min(1).max(128),
     sessionId: z.string().regex(/^[a-f0-9]{24}$/),
   }),

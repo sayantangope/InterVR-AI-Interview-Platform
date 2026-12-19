@@ -24,6 +24,7 @@ const reportSchema = new Schema(
     durationMinutes: { type: Number, min: 0 },
     questionsAnswered: { type: Number, min: 0 },
     pdfKey: String,
+    emailedAt: Date,
   },
   { timestamps: true },
 );

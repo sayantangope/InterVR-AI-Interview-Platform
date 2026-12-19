@@ -59,6 +59,14 @@ export async function updateProfile(userId: string, patch: ProfilePatch) {
   return toClientProfile(updated!, await getLatestResume(userId));
 }
 
+/** Where to send the candidate an email, and what to call them. Read from the database. */
+export async function getContactInfo(userId: string): Promise<{ email?: string; firstName?: string }> {
+  await connectDb();
+  const profile = await getProfile(userId);
+  const name = (profile?.fullName ?? profile?.name ?? "").trim();
+  return { email: profile?.email || undefined, firstName: name.split(/\s+/)[0] || undefined };
+}
+
 /** Candidate context for prompts, always loaded from the database (never from the request). */
 export async function getCandidateContext(userId: string): Promise<CandidateContext> {
   await connectDb();

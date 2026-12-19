@@ -67,6 +67,21 @@ const questionSchema = new Schema(
   { _id: false },
 );
 
+export const REPORT_STEPS = ["scoring", "integrity", "writing", "saving", "emailing"] as const;
+export type ReportStep = (typeof REPORT_STEPS)[number];
+
+/** The LLM's report, held on the session between pipeline steps so a retry never calls the LLM twice. */
+const reportDraftSchema = new Schema(
+  {
+    overallScore: { type: Number, required: true, min: 0, max: 100 },
+    recommendation: { type: String, enum: ["Strong Hire", "Hire", "Maybe", "No Hire"], required: true },
+    summary: { type: String, required: true },
+    strengths: [String],
+    areasToImprove: [String],
+  },
+  { _id: false },
+);
+
 const interviewSessionSchema = new Schema(
   {
     userId: { type: String, required: true },
@@ -82,6 +97,8 @@ const interviewSessionSchema = new Schema(
     startedAt: Date,
     completedAt: Date,
     questions: { type: [questionSchema], default: [] },
+    reportStep: { type: String, enum: REPORT_STEPS },
+    reportDraft: reportDraftSchema,
   },
   { timestamps: true },
 );
