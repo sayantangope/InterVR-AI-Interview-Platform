@@ -8,7 +8,7 @@ export interface ReportPromptQuestion {
   question: string;
   answer_transcript?: string | null;
   code_submission?: unknown;
-  code_analysis?: { verdict?: string } | null;
+  code_analysis?: { verdict?: string | null } | null;
   score?: { accuracy?: number; depth?: number; communication?: number } | null;
   feedback?: string | null;
 }

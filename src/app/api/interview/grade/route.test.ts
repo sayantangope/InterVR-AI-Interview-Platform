@@ -57,7 +57,7 @@ test("saves the attempt with a clamped, server-stored grading and starts the int
   assert.equal(attempt.transcript, LONG_ANSWER);
   assert.equal(attempt.idempotencyKey, "k1");
   assert.equal(attempt.grading!.overall, 8);
-  assert.equal(attempt.grading!.promptVersion, "grade-v2");
+  assert.equal(attempt.grading!.promptVersion, "grade-v3");
   assert.equal(doc!.questions[1].attempts.length, 0);
 });
 
@@ -69,11 +69,26 @@ test("a very short answer is capped at 3", async () => {
   assert.equal((await load(s._id))!.questions[0].attempts[0].grading!.overall, 3);
 });
 
-test("out-of-range model scores are rejected, never stored", async () => {
+test("out-of-range model scores are clamped to 0-10 before they are stored or returned", async () => {
   const s = await seedSession("user_a");
-  llm.respondWith(gradingJson({ overall_score: 99 }));
+  llm.respondWith(gradingJson({ overall_score: 99, accuracy_score: -4 }));
+  const res = await grade({ sessionId: String(s._id), questionIndex: 0, answer: LONG_ANSWER });
+  assert.equal(res.status, 200);
+  const { grading } = await res.json();
+  assert.equal(grading.overall_score, 10);
+  assert.equal(grading.accuracy_score, 0);
+  const stored = (await load(s._id))!.questions[0].attempts[0].grading!;
+  assert.equal(stored.overall, 10);
+  assert.equal(stored.accuracy, 0);
+});
+
+test("a reply that does not match the schema is a 502 and nothing is graded", async () => {
+  const s = await seedSession("user_a");
+  llm.respondWith({ ...gradingJson(), feedback: undefined });
   const res = await grade({ sessionId: String(s._id), questionIndex: 0, answer: LONG_ANSWER });
   assert.equal(res.status, 502);
+  llm.respondWith("this is not json");
+  assert.equal((await grade({ sessionId: String(s._id), questionIndex: 0, answer: LONG_ANSWER })).status, 502);
   assert.equal((await load(s._id))!.questions[0].attempts[0].grading, undefined);
 });
 
