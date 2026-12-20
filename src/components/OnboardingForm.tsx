@@ -21,9 +21,7 @@ import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-cli
 
 const onboardingSchema = z.object({
   fullName: z.string().min(2, "Full name is required"),
-  country: z.string().min(2, "Country is required"),
-  state: z.string().min(2, "State/Region is required"),
-  institutionName: z.string().min(2, "Institution name is required"),
+  institutionName: z.string().max(200).optional(),
   yearOfStudy: z.string().min(1, "Please select an option"),
   cgpa: z.number().min(0).max(10, "CGPA cannot exceed 10").optional(),
   techStack: z.string().min(1, "Please select a target role"),
@@ -69,8 +67,6 @@ export function OnboardingForm() {
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
       fullName: "",
-      country: "",
-      state: "",
       institutionName: "",
       yearOfStudy: "",
       cgpa: undefined,
@@ -190,37 +186,7 @@ export function OnboardingForm() {
               )}
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Country
-              </label>
-              <input
-                {...register("country")}
-                className={`w-full bg-white border ${errors.country ? "border-red-500" : "border-slate-300"} rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all`}
-                placeholder="India"
-              />
-              {errors.country && (
-                <p className="text-red-500 text-sm mt-1">
-                  {errors.country.message}
-                </p>
-              )}
-            </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                State / Region
-              </label>
-              <input
-                {...register("state")}
-                className={`w-full bg-white border ${errors.state ? "border-red-500" : "border-slate-300"} rounded-xl px-4 py-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition-all`}
-                placeholder="Maharashtra"
-              />
-              {errors.state && (
-                <p className="text-red-500 text-sm mt-1">
-                  {errors.state.message}
-                </p>
-              )}
-            </div>
           </div>
         </div>
 
@@ -236,7 +202,7 @@ export function OnboardingForm() {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                Institution / University Name
+                Institution / University Name (optional)
               </label>
               <input
                 {...register("institutionName")}

@@ -38,9 +38,6 @@ test.describe("signed-in smoke test (mocked AI)", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/onboarding/);
     await page.locator('input[name="fullName"]').fill("E2E Tester");
-    await page.locator('input[name="country"]').fill("India");
-    await page.locator('input[name="state"]').fill("Karnataka");
-    await page.locator('input[name="institutionName"]').fill("Mock Institute of Technology");
     await page.locator('select[name="yearOfStudy"]').selectOption("3rd Year");
     await page.locator('select[name="techStack"]').selectOption("Frontend Developer");
     await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/resume.pdf");

@@ -18,9 +18,7 @@ import { saveProfile, startResumeParsing, uploadResume } from "@/lib/profile-cli
 
 // Resume upload is optional on the profile page
 const profileSchema = z.object({
-  country: z.string().min(2, "Country is required"),
-  state: z.string().min(2, "State/Region is required"),
-  institutionName: z.string().min(2, "Institution name is required"),
+  institutionName: z.string().max(200).optional(),
   yearOfStudy: z.string().min(1, "Please select an option"),
   cgpa: z.number().min(0).max(10, "CGPA cannot exceed 10").optional(),
   techStack: z.string().min(1, "Please select a target role"),
@@ -68,8 +66,6 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
   } = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
-      country: initialData?.country || "",
-      state: initialData?.state || "",
       institutionName: initialData?.institution_name || "",
       yearOfStudy: initialData?.year_of_study || "",
       cgpa: initialData?.cgpa || undefined,
@@ -161,37 +157,7 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-muted-foreground mb-2">
-                Country
-              </label>
-              <input
-                {...register("country")}
-                className={`w-full bg-background border ${errors.country ? "border-red-500" : "border-border"} rounded-xl px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all`}
-                placeholder="India"
-              />
-              {errors.country && (
-                <p className="text-red-500 text-sm mt-1">
-                  {errors.country.message}
-                </p>
-              )}
-            </div>
 
-            <div>
-              <label className="block text-sm font-medium text-muted-foreground mb-2">
-                State / Region
-              </label>
-              <input
-                {...register("state")}
-                className={`w-full bg-background border ${errors.state ? "border-red-500" : "border-border"} rounded-xl px-4 py-3 text-foreground focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all`}
-                placeholder="Maharashtra"
-              />
-              {errors.state && (
-                <p className="text-red-500 text-sm mt-1">
-                  {errors.state.message}
-                </p>
-              )}
-            </div>
           </div>
         </div>
 
@@ -207,7 +173,7 @@ export function ProfileForm({ initialData }: ProfileFormProps) {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="md:col-span-2">
               <label className="block text-sm font-medium text-muted-foreground mb-2">
-                Institution / University Name
+                Institution / University Name (optional)
               </label>
               <input
                 {...register("institutionName")}
