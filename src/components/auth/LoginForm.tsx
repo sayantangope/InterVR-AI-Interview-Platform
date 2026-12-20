@@ -3,12 +3,24 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ApiError, api } from "@/lib/api-client";
-import { AuthCard, Field, FormError, FormNotice, SubmitButton } from "./AuthCard";
+import { AuthCard, Field, FormError, FormNotice, GoogleButton, SubmitButton } from "./AuthCard";
 
-export function LoginForm({ next, initialEmail = "", notice = "" }: { next: string; initialEmail?: string; notice?: string }) {
+export function LoginForm({
+  next,
+  initialEmail = "",
+  notice = "",
+  initialError = "",
+  googleEnabled = false,
+}: {
+  next: string;
+  initialEmail?: string;
+  notice?: string;
+  initialError?: string;
+  googleEnabled?: boolean;
+}) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: React.FormEvent) {
@@ -31,7 +43,8 @@ export function LoginForm({ next, initialEmail = "", notice = "" }: { next: stri
 
   return (
     <AuthCard title="Welcome back" subtitle="Sign in to continue your interview practice.">
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      {googleEnabled && <GoogleButton next={next} />}
+      <form onSubmit={submit} className={`space-y-4${googleEnabled ? " mt-4" : ""}`} noValidate>
         <FormNotice message={notice} />
         <FormError message={error} />
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

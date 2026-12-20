@@ -44,3 +44,16 @@ test("forgot: one labelled email field and nothing else to fill in", () => {
   assert.ok(labelled(html, "email"));
   assert.equal((html.match(/<input/g) ?? []).length, 1);
 });
+
+test("Continue with Google appears only when it is set up, as a plain link that carries the return path", () => {
+  const on = renderToStaticMarkup(<LoginForm next="/progress" googleEnabled />);
+  assert.match(on, /href="\/api\/v1\/auth\/google\?next=%2Fprogress"/);
+  assert.match(on, /Continue with Google/);
+  assert.match(renderToStaticMarkup(<SignupForm googleEnabled />), /Continue with Google/);
+  assert.doesNotMatch(renderToStaticMarkup(<LoginForm next="/dashboard" />), /Google/);
+  assert.doesNotMatch(renderToStaticMarkup(<SignupForm />), /Google/);
+});
+
+test("login shows a message handed over by the Google callback", () => {
+  assert.match(renderToStaticMarkup(<LoginForm next="/dashboard" initialError="Google sign-in did not finish. Please try again." />), /role="alert"[^>]*>Google sign-in did not finish/);
+});

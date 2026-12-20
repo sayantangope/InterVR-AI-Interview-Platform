@@ -10,6 +10,7 @@ import {
   GetUserCommand,
   GlobalSignOutCommand,
   InitiateAuthCommand,
+  ListUsersCommand,
   ResendConfirmationCodeCommand,
   RevokeTokenCommand,
   SignUpCommand,
@@ -51,6 +52,13 @@ export function getCognito(): CognitoApi {
   if (instance) return instance;
   const { poolId, clientId, clientSecret, client } = readConfig();
   const hash = (username: string) => secretHash(username, clientId, clientSecret);
+  // An email+password account's username IS its `sub`. A Google account's is "Google_<id>", so look it up by `sub`.
+  const SUB = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const usernameFor = async (sub: string): Promise<string | null> => {
+    if (!SUB.test(sub)) return null; // never put anything but a UUID into the filter
+    const r = await client.send(new ListUsersCommand({ UserPoolId: poolId, Filter: `sub = "${sub}"`, Limit: 1 }));
+    return r.Users?.[0]?.Username ?? null;
+  };
 
   instance = {
     async signUp({ email, password, name }) {
@@ -125,7 +133,7 @@ export function getCognito(): CognitoApi {
     },
     async adminGetUser(username) {
       try {
-        const r = await client.send(new AdminGetUserCommand({ UserPoolId: poolId, Username: username }));
+        const r = await client.send(new AdminGetUserCommand({ UserPoolId: poolId, Username: (await usernameFor(username)) ?? username }));
         const attr = (n: string) => r.UserAttributes?.find((a) => a.Name === n)?.Value;
         return { email: attr("email"), name: attr("name"), createdAt: r.UserCreateDate };
       } catch (err) {
@@ -135,7 +143,7 @@ export function getCognito(): CognitoApi {
     },
     async adminDeleteUser(username) {
       try {
-        await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: username }));
+        await client.send(new AdminDeleteUserCommand({ UserPoolId: poolId, Username: (await usernameFor(username)) ?? username }));
       } catch (err) {
         if (cognitoErrorName(err) === "UserNotFoundException") return; // already gone
         throw err;

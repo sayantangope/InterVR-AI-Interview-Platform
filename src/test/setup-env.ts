@@ -5,4 +5,5 @@ process.env.MONGODB_URI ??= "mongodb://127.0.0.1:27017/intervr-test";
 process.env.COGNITO_USER_POOL_ID ??= "ap-south-1_placeholder";
 process.env.COGNITO_CLIENT_ID ??= "placeholder-client-id";
 process.env.COGNITO_CLIENT_SECRET ??= "placeholder-client-secret";
+process.env.COGNITO_DOMAIN ??= "auth.example.test";
 process.env.LOG_LEVEL ??= "silent"; // keep test output readable

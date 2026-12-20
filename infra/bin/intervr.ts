@@ -39,8 +39,26 @@ new JobsStack(app, "IntervrJobs", {
   description: "InterVR asynchronous report pipeline: SQS, Step Functions, Lambda, SES, alarms",
 });
 
-// Sign-in (Amazon Cognito user pool, email + password).
+// Sign-in (Amazon Cognito user pool, email + password, optionally "Continue with Google").
+// Google is on when -c googleClientId=<id> is passed; its secret lives in Secrets Manager (intervr/google-oauth).
+// Extra allowed redirect origins: -c appOrigins=https://a.example.com,https://b.example.com
+const googleClientId = app.node.tryGetContext("googleClientId") as string | undefined;
+const appOrigins = String(
+  app.node.tryGetContext("appOrigins") ??
+    "http://localhost:3000,https://intervr-ai-interview-platform.amplify.app,https://preview-pak7--intervr-ai-interview-platform.amplify.app",
+)
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
 new AuthStack(app, "IntervrAuth", {
+  google: googleClientId
+    ? {
+        clientId: googleClientId,
+        secretName: "intervr/google-oauth",
+        domainPrefix: "intervr-ai-auth",
+        callbackUrls: appOrigins.map((o) => `${o}/api/v1/auth/google/callback`),
+      }
+    : undefined,
   env: { account: "656221741506", region: "ap-south-1" },
   terminationProtection: true,
   description: "InterVR sign-in: Amazon Cognito user pool and server app client",
