@@ -23,6 +23,8 @@ export interface CognitoApi {
   resendCode(p: { email: string }): Promise<void>;
   signIn(p: { email: string; password: string }): Promise<AuthTokens>;
   refresh(p: { username: string; refreshToken: string }): Promise<AuthTokens>;
+  /** Ends this one sign-in: the refresh token (and tokens made from it) stops working. */
+  revokeRefreshToken(refreshToken: string): Promise<void>;
   signOutEverywhere(accessToken: string): Promise<void>;
   forgotPassword(p: { email: string }): Promise<void>;
   confirmForgotPassword(p: { email: string; code: string; newPassword: string }): Promise<void>;

@@ -11,6 +11,8 @@ export const RATE_LIMITS: Record<RateLimitBucket, { requests: number; window: "1
   tts: { requests: 60, window: "1 m" },
   /** Data export reads everything a user owns, so it is limited to 5 an hour. */
   export: { requests: 5, window: "1 h" },
+  /** Sign-in, sign-up and reset requests, per client address and route (Cognito also locks out repeated bad passwords). */
+  auth: { requests: 10, window: "1 m" },
 };
 
 let limiters: Partial<Record<RateLimitBucket, Limiter>> = {};

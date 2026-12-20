@@ -10,6 +10,7 @@ import {
   GlobalSignOutCommand,
   InitiateAuthCommand,
   ResendConfirmationCodeCommand,
+  RevokeTokenCommand,
   SignUpCommand,
   UpdateUserAttributesCommand,
 } from "@aws-sdk/client-cognito-identity-provider";
@@ -39,7 +40,12 @@ const tokensOf = (r: { AuthenticationResult?: { AccessToken?: string; IdToken?: 
   return { accessToken: a.AccessToken, idToken: a.IdToken, refreshToken: a.RefreshToken };
 };
 
-/** The real Cognito, created on first use. Tests inject a fake instead (see src/test). */
+/** Tests only: use a fake Cognito (null restores the real one). */
+export function setCognitoForTests(fake: CognitoApi | null) {
+  instance = fake ?? undefined;
+}
+
+/** The real Cognito, created on first use. */
 export function getCognito(): CognitoApi {
   if (instance) return instance;
   const { poolId, clientId, clientSecret, client } = readConfig();
@@ -84,6 +90,9 @@ export function getCognito(): CognitoApi {
           }),
         ),
       );
+    },
+    async revokeRefreshToken(refreshToken) {
+      await client.send(new RevokeTokenCommand({ ClientId: clientId, ClientSecret: clientSecret, Token: refreshToken }));
     },
     async signOutEverywhere(accessToken) {
       await client.send(new GlobalSignOutCommand({ AccessToken: accessToken }));
