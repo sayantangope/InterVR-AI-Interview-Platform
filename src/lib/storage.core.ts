@@ -36,8 +36,9 @@ export interface Storage {
   presignGet(key: string): Promise<string | null>;
 }
 
-const RESUME_KEY = /^resumes\/(user_[A-Za-z0-9]+)\/[0-9a-f-]{36}\.pdf$/;
-const USER_ID = /^user_[A-Za-z0-9]+$/;
+// A user id is a Cognito `sub` (a UUID: letters, digits, hyphens). No dots or slashes, so it is path-safe.
+const RESUME_KEY = /^resumes\/([A-Za-z0-9_-]+)\/[0-9a-f-]{36}\.pdf$/;
+const USER_ID = /^[A-Za-z0-9_-]+$/;
 
 /** The server alone picks storage keys: resumes/<userId>/<uuid>.pdf */
 export function newResumeKey(userId: string): string {
