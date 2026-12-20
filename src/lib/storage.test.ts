@@ -10,6 +10,15 @@ let dir: string;
 before(async () => { dir = await mkdtemp(path.join(os.tmpdir(), "intervr-storage-")); });
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
+test("a Cognito sub (UUID with hyphens) is a valid owner and cannot reach another owner's keys", () => {
+  const sub = "a113fdca-c061-70cb-ae71-2aa77bd5d9b1";
+  const key = newResumeKey(sub);
+  assert.match(key, new RegExp(`^resumes/${sub}/[0-9a-f-]{36}\\.pdf$`));
+  assert.ok(isResumeKeyOwnedBy(key, sub));
+  assert.ok(!isResumeKeyOwnedBy(key, "a113fdca-c061-70cb-ae71-2aa77bd5d9b2"));
+  for (const bad of ["a/b", "a.b", "..", "", "a b"]) assert.throws(() => newResumeKey(bad), bad);
+});
+
 test("keys are server-generated and tied to the owner", () => {
   const key = newResumeKey("user_abc123");
   assert.match(key, /^resumes\/user_abc123\/[0-9a-f-]{36}\.pdf$/);
