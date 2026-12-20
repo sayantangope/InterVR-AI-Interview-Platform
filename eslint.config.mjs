@@ -148,6 +148,7 @@ const eslintConfig = defineConfig([
       "src/lib/env.ts",
       "src/lib/public-env.ts",
       "src/instrumentation.ts",
+      "src/proxy.ts",
       "src/instrumentation-client.ts",
       "src/**/*.test.{ts,tsx}",
       "src/test/**",
