@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { api } from "@/lib/api-client";
-import { AuthCard, Field, FormError, SubmitButton } from "./AuthCard";
+import { AuthCard, Field, FormError, GoogleButton, SubmitButton } from "./AuthCard";
 
-export function SignupForm() {
+export function SignupForm({ googleEnabled = false }: { googleEnabled?: boolean }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,7 +30,8 @@ export function SignupForm() {
 
   return (
     <AuthCard title="Create your account" subtitle="We'll email you a code to confirm your address.">
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      {googleEnabled && <GoogleButton />}
+      <form onSubmit={submit} className={`space-y-4${googleEnabled ? " mt-4" : ""}`} noValidate>
         <FormError message={error} />
         <Field label="Full name (optional)" id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />

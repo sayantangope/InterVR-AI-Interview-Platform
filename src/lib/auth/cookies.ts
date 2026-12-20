@@ -30,6 +30,13 @@ export function sessionCookies(tokens: AuthTokens, secure: boolean): CookieSpec[
   ];
 }
 
+/** Name of the short-lived cookie that carries the Google sign-in's state, PKCE verifier and return path. */
+export const OAUTH_COOKIE = "iv_oauth";
+
+/** Lives 10 minutes: long enough to sign in at Google, gone soon after. SameSite=Lax still sends it on the redirect back. */
+export const oauthStateCookie = (value: string, secure: boolean): CookieSpec => spec(OAUTH_COOKIE, value, 600, secure);
+export const clearedOauthCookie = (secure: boolean): CookieSpec => spec(OAUTH_COOKIE, "", 0, secure);
+
 /** Expires both (sign-out, or a refresh that failed). */
 export const clearedCookies = (secure: boolean): CookieSpec[] =>
   Object.values(COOKIE).map((name) => spec(name, "", 0, secure));

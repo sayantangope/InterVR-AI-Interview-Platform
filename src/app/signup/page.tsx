@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AuthPage } from "@/components/auth/AuthCard";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { getSessionUserId } from "@/lib/auth/session";
+import { googleEnabled } from "@/modules/auth/service";
 
 export const metadata = { title: "Create account | InterVR" };
 
@@ -17,7 +18,7 @@ export default async function SignupPage() {
         </>
       }
     >
-      <SignupForm />
+      <SignupForm googleEnabled={googleEnabled()} />
     </AuthPage>
   );
 }

@@ -45,6 +45,8 @@ export const envSchema = z
     COGNITO_USER_POOL_ID: optional(),
     COGNITO_CLIENT_ID: optional(),
     COGNITO_CLIENT_SECRET: optional(),
+    // Host of the pool's Cognito domain (stack output CognitoDomain). Set it to turn "Continue with Google" on.
+    COGNITO_DOMAIN: optional(),
     // Storage
     STORAGE_DRIVER: withDefault(z.enum(["local", "s3"]), "local"),
     LOCAL_UPLOAD_DIR: withDefault(z.string().trim().min(1), ".local-uploads"),

@@ -1,6 +1,19 @@
 import "server-only";
 import { getCognito } from "@/lib/auth/cognito";
 import { cognitoErrorName, type AuthTokens } from "@/lib/auth/cognito.core";
+import {
+  authorizeUrl,
+  callbackUrl,
+  decodeOAuthState,
+  encodeOAuthState,
+  exchangeCode,
+  newPkce,
+  newState,
+  sameState,
+} from "@/lib/auth/oauth.core";
+import { publicOrigin } from "@/lib/auth/request";
+import { getTokenVerifier } from "@/lib/auth/tokens";
+import { getEnv } from "@/lib/env";
 import { AppError, badRequest, rateLimited } from "@/lib/errors";
 import type { z } from "zod";
 import type { confirmSchema, emailOnlySchema, loginSchema, resetSchema, signUpSchema } from "./schemas";
@@ -105,4 +118,58 @@ export async function logout(refreshToken: string | undefined): Promise<void> {
   } catch {
     // already revoked or Cognito unreachable: the browser is signed out regardless
   }
+}
+
+/** True when "Continue with Google" is set up (the Cognito domain is configured). */
+export const googleEnabled = (): boolean => Boolean(getEnv().COGNITO_DOMAIN);
+
+/**
+ * Step 1 of Google sign-in: where to send the browser, and the value for the short-lived
+ * state cookie (random state + PKCE verifier + where to land afterwards).
+ */
+export function googleStart(headers: Headers, next: string): { url: string; stateCookie: string } {
+  const env = getEnv();
+  if (!env.COGNITO_DOMAIN || !env.COGNITO_CLIENT_ID) throw new AppError(503, "google_unavailable", "Google sign-in is not available.");
+  const { verifier, challenge } = newPkce();
+  const state = newState();
+  return {
+    url: authorizeUrl({
+      domain: env.COGNITO_DOMAIN,
+      clientId: env.COGNITO_CLIENT_ID,
+      redirectUri: callbackUrl(publicOrigin(headers)),
+      state,
+      challenge,
+    }),
+    stateCookie: encodeOAuthState({ state, verifier, next }),
+  };
+}
+
+/**
+ * Step 2: Google sent the person back with a one-time code. The state must match the one in
+ * their cookie (so only the browser that started it can finish), the code is traded for tokens
+ * with the PKCE verifier, and the access token is verified before it becomes a session.
+ */
+export async function googleFinish(
+  headers: Headers,
+  params: { code: string | null; state: string | null },
+  stateCookie: string | undefined,
+): Promise<{ tokens: AuthTokens; next: string }> {
+  const env = getEnv();
+  const saved = decodeOAuthState(stateCookie);
+  if (!env.COGNITO_DOMAIN || !env.COGNITO_CLIENT_ID || !env.COGNITO_CLIENT_SECRET) {
+    throw new AppError(503, "google_unavailable", "Google sign-in is not available.");
+  }
+  if (!saved || !params.code || !params.state || !sameState(saved.state, params.state)) {
+    throw badRequest("The sign-in could not be completed. Please try again.", "bad_state");
+  }
+  const tokens = await exchangeCode({
+    domain: env.COGNITO_DOMAIN,
+    clientId: env.COGNITO_CLIENT_ID,
+    clientSecret: env.COGNITO_CLIENT_SECRET,
+    redirectUri: callbackUrl(publicOrigin(headers)),
+    code: params.code,
+    verifier: saved.verifier,
+  });
+  if ((await getTokenVerifier()(tokens.accessToken)).status !== "valid") throw badRequest("The sign-in could not be completed. Please try again.", "bad_token");
+  return { tokens, next: saved.next };
 }

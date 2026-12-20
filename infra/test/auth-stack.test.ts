@@ -4,9 +4,24 @@ import * as cdk from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { AuthStack } from "../lib/auth-stack";
 
+const ENV = { account: "123456789012", region: "ap-south-1" };
 function synth() {
   const app = new cdk.App();
-  return Template.fromStack(new AuthStack(app, "T", { env: { account: "123456789012", region: "ap-south-1" } }));
+  return Template.fromStack(new AuthStack(app, "T", { env: ENV }));
+}
+function synthWithGoogle() {
+  const app = new cdk.App();
+  return Template.fromStack(
+    new AuthStack(app, "G", {
+      env: ENV,
+      google: {
+        clientId: "123.apps.googleusercontent.com",
+        secretName: "intervr/google-oauth",
+        domainPrefix: "intervr-ai-auth",
+        callbackUrls: ["http://localhost:3000/api/v1/auth/google/callback", "https://app.example.com/api/v1/auth/google/callback"],
+      },
+    }),
+  );
 }
 
 test("pool signs in with email, verifies it, and never deletes accounts with the stack", () => {
@@ -42,13 +57,13 @@ test("app client is confidential, password flow only, hides whether an email exi
   assert.equal(client.Properties.CallbackURLs, undefined);
 });
 
-test("the admin policy is limited to deleting and reading accounts in this pool; the client secret is not an output", () => {
+test("the admin policy is limited to deleting, reading and finding accounts in this pool; the client secret is not an output", () => {
   const t = synth();
   t.hasResourceProperties("AWS::IAM::ManagedPolicy", {
     PolicyDocument: {
       Statement: [
         Match.objectLike({
-          Action: ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut"],
+          Action: ["cognito-idp:AdminDeleteUser", "cognito-idp:AdminGetUser", "cognito-idp:AdminUserGlobalSignOut", "cognito-idp:ListUsers"],
           Effect: "Allow",
         }),
       ],
@@ -56,4 +71,32 @@ test("the admin policy is limited to deleting and reading accounts in this pool;
   });
   const outputs = Object.keys(t.toJSON().Outputs ?? {});
   assert.deepEqual(outputs.sort(), ["AppCognitoAccessPolicyArn", "UserPoolClientId", "UserPoolId"]);
+});
+
+test("without Google there is no domain, no identity provider and no OAuth surface", () => {
+  const t = synth();
+  t.resourceCountIs("AWS::Cognito::UserPoolDomain", 0);
+  t.resourceCountIs("AWS::Cognito::UserPoolIdentityProvider", 0);
+});
+
+test("with Google: a Cognito domain, a Google provider whose secret comes from Secrets Manager, and code-flow-only OAuth on exact callback URLs", () => {
+  const t = synthWithGoogle();
+  t.hasResourceProperties("AWS::Cognito::UserPoolDomain", { Domain: "intervr-ai-auth" });
+  t.hasResourceProperties("AWS::Cognito::UserPoolIdentityProvider", {
+    ProviderName: "Google",
+    ProviderType: "Google",
+    AttributeMapping: { email: "email", name: "name" },
+  });
+  const idp = Object.values(t.findResources("AWS::Cognito::UserPoolIdentityProvider"))[0];
+  const details = JSON.stringify(idp.Properties.ProviderDetails);
+  assert.match(details, /resolve:secretsmanager:intervr\/google-oauth/); // a dynamic reference, never the secret itself
+  assert.ok(details.includes("123.apps.googleusercontent.com"));
+  t.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+    AllowedOAuthFlows: ["code"],
+    AllowedOAuthFlowsUserPoolClient: true,
+    AllowedOAuthScopes: Match.arrayEquals(["openid", "email", "profile"]),
+    CallbackURLs: ["http://localhost:3000/api/v1/auth/google/callback", "https://app.example.com/api/v1/auth/google/callback"],
+    SupportedIdentityProviders: Match.arrayWith(["COGNITO", "Google"]),
+  });
+  assert.ok(Object.keys(t.toJSON().Outputs ?? {}).includes("CognitoDomain"));
 });
