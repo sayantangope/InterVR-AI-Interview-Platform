@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <h2>1. What we collect</h2>
       <ul>
         <li><strong>Account:</strong> name and email address, held by our sign-in provider (Amazon Cognito) and copied to our database.</li>
-        <li><strong>Profile:</strong> institution, year of study, CGPA, country, state/region and target role, which you enter during onboarding.</li>
+        <li><strong>Profile:</strong> institution (optional), year of study, CGPA and target role, which you enter during onboarding.</li>
         <li><strong>Resume:</strong> the PDF you upload and the structured summary (skills, projects, education) the AI extracts from it.</li>
         <li><strong>Interview content:</strong> the topics, difficulty and optional job description you choose; the questions asked; your answers (as text transcribed from your voice, or typed); code you submit; and the AI&apos;s scores and feedback.</li>
         <li><strong>Integrity indicators:</strong> counts and times of tab switches, window blur, pastes and &quot;looked away&quot; flags, and the trust score computed from them. Camera video is analysed in your browser and is <strong>not</strong> uploaded or stored.</li>

@@ -4,9 +4,7 @@ import { api, readApiError } from "@/lib/api-client";
 
 export interface ProfileInput {
   fullName?: string; // onboarding only; later edited in the Account form
-  country: string;
-  state: string;
-  institutionName: string;
+  institutionName?: string; // optional
   yearOfStudy: string;
   cgpa?: number;
   techStack: string;
@@ -35,6 +33,7 @@ export async function uploadResume(file: File): Promise<string> {
 
 export async function saveProfile(values: ProfileInput): Promise<void> {
   const body: Record<string, unknown> = { ...values, onboardingCompleted: true };
+  if (!values.institutionName?.trim()) delete body.institutionName;
   if (typeof values.cgpa !== "number" || !Number.isFinite(values.cgpa)) delete body.cgpa;
   await api("/me/profile", { method: "PATCH", json: body, fallback: "Failed to save profile" });
 }
