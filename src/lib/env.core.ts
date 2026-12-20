@@ -44,6 +44,10 @@ export const envSchema = z
     NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: optional(),
     CLERK_SECRET_KEY: optional(),
     CLERK_WEBHOOK_SIGNING_SECRET: optional(),
+    // Amazon Cognito (sign-in). Optional until Clerk is removed; then required for the web app.
+    COGNITO_USER_POOL_ID: optional(),
+    COGNITO_CLIENT_ID: optional(),
+    COGNITO_CLIENT_SECRET: optional(),
     // Storage
     STORAGE_DRIVER: withDefault(z.enum(["local", "s3"]), "local"),
     LOCAL_UPLOAD_DIR: withDefault(z.string().trim().min(1), ".local-uploads"),
