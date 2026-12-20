@@ -1,5 +1,6 @@
 import "server-only";
 import { S3Client } from "@aws-sdk/client-s3";
+import { awsClientConfig } from "@/lib/aws-config";
 import { getEnv } from "@/lib/env";
 import { makeLocalStorage, makeS3Storage, type Storage } from "./storage.core";
 
@@ -15,7 +16,7 @@ export function getStorage(): Storage {
   if (env.STORAGE_DRIVER === "s3") {
     instance = makeS3Storage({
       bucket: env.S3_BUCKET!,
-      client: new S3Client({ region: env.AWS_REGION }),
+      client: new S3Client(awsClientConfig(env)),
     });
     return instance;
   }

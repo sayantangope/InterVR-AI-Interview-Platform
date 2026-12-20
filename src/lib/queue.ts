@@ -1,6 +1,7 @@
 import "server-only";
 import { SendMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
 import { after } from "next/server";
+import { awsClientConfig } from "./aws-config";
 import { getEnv } from "./env";
 import { jobSchema, type Job } from "./job-schema";
 
@@ -31,7 +32,7 @@ export async function enqueue(input: Job, runInline: JobRunner): Promise<void> {
   const job = jobSchema.parse(input);
   const env = getEnv();
   if (env.JOBS_MODE === "sqs") {
-    sqs ??= new SQSClient({ region: env.AWS_REGION });
+    sqs ??= new SQSClient(awsClientConfig(env));
     await sqs.send(new SendMessageCommand({ QueueUrl: env.JOBS_QUEUE_URL, MessageBody: JSON.stringify(job) }));
     return;
   }
