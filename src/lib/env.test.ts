@@ -4,8 +4,9 @@ import { EnvError, parseEnv } from "./env.core";
 
 const base = {
   MONGODB_URI: "mongodb://secret-user:secret-pass@host/db",
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_x",
-  CLERK_SECRET_KEY: "sk_test_x",
+  COGNITO_USER_POOL_ID: "ap-south-1_test",
+  COGNITO_CLIENT_ID: "client-id",
+  COGNITO_CLIENT_SECRET: "client-secret",
 };
 
 test("defaults apply when optional variables are absent or blank", () => {
@@ -73,12 +74,12 @@ test("RATE_LIMIT_ENABLED=true requires both Upstash variables", () => {
   );
 });
 
-test("worker runtime does not need Clerk keys; the web app does", () => {
+test("worker runtime does not need Cognito settings; the web app does", () => {
   const worker = { MONGODB_URI: base.MONGODB_URI, APP_RUNTIME: "worker" };
   assert.equal(parseEnv(worker).APP_RUNTIME, "worker");
   assert.throws(
     () => parseEnv({ MONGODB_URI: base.MONGODB_URI }),
-    (err) => err instanceof EnvError && err.variables.includes("CLERK_SECRET_KEY (missing)"),
+    (err) => err instanceof EnvError && err.variables.includes("COGNITO_CLIENT_SECRET (missing)"),
   );
 });
 

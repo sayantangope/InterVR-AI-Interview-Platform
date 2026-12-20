@@ -8,7 +8,7 @@ import type { ExhaustiveDataCollection } from "@sentry/nextjs";
  * adds a category, so each new one is decided on purpose.
  *
  * What is left: the error, its stack with a few lines of source, and the user's
- * Clerk id, which we set ourselves. sentry-scrub.ts is the second line of defence.
+ * user id, which we set ourselves. sentry-scrub.ts is the second line of defence.
  */
 export const dataCollection = {
   userInfo: false,

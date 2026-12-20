@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Hexagon } from "lucide-react";
-import { auth } from "@clerk/nextjs/server";
+import { getSessionUserId } from "@/lib/auth/session";
 import { NavLinks } from "./NavLinks";
 
 export async function Navbar() {
-  const { userId } = await auth();
+  const userId = await getSessionUserId();
 
   return (
     <header className="sticky top-0 z-50 w-full bg-background/60 backdrop-blur-md border-b border-border shadow-sm">

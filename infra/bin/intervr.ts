@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import * as cdk from "aws-cdk-lib";
+import { AuthStack } from "../lib/auth-stack";
 import { JobsStack } from "../lib/jobs-stack";
 import { StorageStack } from "../lib/storage-stack";
 
@@ -36,6 +37,13 @@ new JobsStack(app, "IntervrJobs", {
   localDevUserName: "intervr-local-dev",
   terminationProtection: true,
   description: "InterVR asynchronous report pipeline: SQS, Step Functions, Lambda, SES, alarms",
+});
+
+// Sign-in (Amazon Cognito user pool, email + password).
+new AuthStack(app, "IntervrAuth", {
+  env: { account: "656221741506", region: "ap-south-1" },
+  terminationProtection: true,
+  description: "InterVR sign-in: Amazon Cognito user pool and server app client",
 });
 
 cdk.Tags.of(app).add("project", "intervr");

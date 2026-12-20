@@ -1,4 +1,3 @@
-import { currentUser } from "@clerk/nextjs/server";
 import { AccountForm } from "@/components/AccountForm";
 import { requireOnboardedUser } from "@/lib/auth/page-guards";
 import { getProfileView } from "@/modules/profile-resume/service";
@@ -9,7 +8,6 @@ import AnalyticsGrid from "@/components/AnalyticsGrid";
 export default async function ProfilePage() {
   const { userId } = await requireOnboardedUser();
   const userDetails = await getProfileView(userId);
-  const clerkUser = await currentUser();
 
   return (
     <div className="flex-1 min-h-screen py-10 px-4 md:px-8 lg:px-12 bg-background">
@@ -35,8 +33,6 @@ export default async function ProfilePage() {
             <ProfileForm initialData={userDetails || {}} />
             <AccountForm
               initialName={userDetails.full_name ?? ""}
-              initialUsername={clerkUser?.username ?? null}
-              initialPasswordEnabled={Boolean(clerkUser?.passwordEnabled)}
               email={userDetails.email}
             />
             <PrivacyDataCard />

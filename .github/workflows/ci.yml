@@ -14,8 +14,9 @@ jobs:
     timeout-minutes: 15
     env:
       # Dummy values so the build needs no real secrets.
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
-      CLERK_SECRET_KEY: sk_test_placeholder
+      COGNITO_USER_POOL_ID: ap-south-1_placeholder
+      COGNITO_CLIENT_ID: placeholder-client-id
+      COGNITO_CLIENT_SECRET: placeholder-client-secret
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       GOOGLE_GEMINI_API_KEY: placeholder
       ASSEMBLYAI_API_KEY: placeholder
@@ -36,24 +37,30 @@ jobs:
       - run: pnpm build
 
   # End-to-end smoke test (sign in, onboarding, consent, interview, report) with every AI
-  # and voice call mocked and an in-memory MongoDB. It needs a Clerk DEVELOPMENT instance
-  # with one test user; without the three E2E_CLERK_* secrets (e.g. on forks) it is skipped.
+  # and voice call mocked and an in-memory MongoDB. It signs in to a Cognito DEVELOPMENT pool
+  # with a throwaway test user that the setup creates; without the six secrets below
+  # (e.g. on forks) it is skipped. Give the AWS key only cognito-idp:AdminCreateUser and
+  # AdminSetUserPassword on that pool.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      E2E_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
-      E2E_CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
-      E2E_CLERK_USER_EMAIL: ${{ secrets.E2E_CLERK_USER_EMAIL }}
+      E2E_COGNITO_USER_POOL_ID: ${{ secrets.E2E_COGNITO_USER_POOL_ID }}
+      E2E_COGNITO_CLIENT_ID: ${{ secrets.E2E_COGNITO_CLIENT_ID }}
+      E2E_COGNITO_CLIENT_SECRET: ${{ secrets.E2E_COGNITO_CLIENT_SECRET }}
+      E2E_COGNITO_USER_EMAIL: ${{ secrets.E2E_COGNITO_USER_EMAIL }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.E2E_AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.E2E_AWS_SECRET_ACCESS_KEY }}
+      AWS_REGION: ap-south-1
     steps:
-      - name: Check for the Clerk test secrets
+      - name: Check for the Cognito test secrets
         id: gate
         run: |
-          if [ -n "$E2E_CLERK_PUBLISHABLE_KEY" ] && [ -n "$E2E_CLERK_SECRET_KEY" ] && [ -n "$E2E_CLERK_USER_EMAIL" ]; then
+          if [ -n "$E2E_COGNITO_USER_POOL_ID" ] && [ -n "$E2E_COGNITO_CLIENT_ID" ] && [ -n "$E2E_COGNITO_CLIENT_SECRET" ] && [ -n "$E2E_COGNITO_USER_EMAIL" ] && [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$AWS_SECRET_ACCESS_KEY" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::E2E skipped: the E2E_CLERK_* secrets are not set."
+            echo "::notice::E2E skipped: the E2E_COGNITO_* and E2E_AWS_* secrets are not set."
           fi
       - uses: actions/checkout@v4
         if: steps.gate.outputs.enabled == 'true'

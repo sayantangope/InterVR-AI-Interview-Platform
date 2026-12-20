@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useAuth } from "@clerk/nextjs";
 import posthog from "posthog-js";
 import { setAnalyticsSink } from "@/lib/analytics";
 import { publicEnv } from "@/lib/public-env";
+import { useAuth } from "./AuthProvider";
 
 /**
  * Funnel analytics (signup -> first interview -> report). Off unless
  * NEXT_PUBLIC_POSTHOG_KEY is set. Privacy by construction: no cookies or local
  * storage (memory persistence), no autocapture, no page views (URLs can carry
- * topics), no session replay, no surveys, and the person is the Clerk user id
+ * topics), no session replay, no surveys, and the person is the account id
  * only, never a name or email. Requests go through our own /ingest path.
  */
 export function AnalyticsProvider() {
-  const { userId, isLoaded } = useAuth();
+  const { userId } = useAuth();
   const ready = useRef(false);
 
   useEffect(() => {
@@ -41,10 +41,10 @@ export function AnalyticsProvider() {
   }, []);
 
   useEffect(() => {
-    if (!ready.current || !isLoaded) return;
+    if (!ready.current) return;
     if (userId) posthog.identify(userId);
     else posthog.reset();
-  }, [userId, isLoaded]);
+  }, [userId]);
 
   return null;
 }

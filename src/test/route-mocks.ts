@@ -9,66 +9,23 @@ function stub(specifier: string, exports: Record<string, unknown>) {
 /**
  * Route-test harness. Call once at the top of a test file, BEFORE importing
  * any route (use dynamic import). It stubs the pieces that need a real
- * deployment: `server-only`, Clerk's auth()/currentUser(), and connectDb()
+ * deployment: `server-only`, the session (signInAs) and connectDb()
  * (the in-memory database from src/test/mongo.ts is already connected).
  */
 export function mockRouteEnv() {
   const state = { userId: null as string | null };
-  const clerk = {
-    passwordEnabled: false,
-    passwordOk: true,
-    reject: null as unknown,
-    updates: [] as { userId: string; params: Record<string, unknown> }[],
-    verifyCalls: 0,
-    /** Clerk user ids passed to users.deleteUser, in order. */
-    deleted: [] as string[],
-    /** Thrown by users.deleteUser when set (e.g. `{ clerkError: true, status: 404 }`). */
-    deleteError: null as unknown,
-  };
   stub("server-only", { default: {} });
-  stub("@clerk/nextjs/server", {
-    auth: async () => ({ userId: state.userId }),
-    clerkClient: async () => ({
-      users: {
-        getUser: async () => ({ username: null, passwordEnabled: clerk.passwordEnabled }),
-        verifyPassword: async () => {
-          clerk.verifyCalls++;
-          return { verified: clerk.passwordOk };
-        },
-        deleteUser: async (userId: string) => {
-          if (clerk.deleteError) throw clerk.deleteError;
-          clerk.deleted.push(userId);
-          return { id: userId, deleted: true };
-        },
-        updateUser: async (userId: string, params: Record<string, unknown>) => {
-          if (clerk.reject) throw clerk.reject;
-          clerk.updates.push({ userId, params });
-          return { username: (params.username as string) ?? null, passwordEnabled: Boolean(params.password) || clerk.passwordEnabled };
-        },
-      },
-    }),
-    currentUser: async () =>
-      state.userId
-        ? {
-            id: state.userId,
-            emailAddresses: [{ id: "e1", emailAddress: "test@example.com" }],
-            primaryEmailAddressId: "e1",
-            firstName: "Test",
-            lastName: "User",
-            username: null,
-            imageUrl: null,
-          }
-        : null,
-  });
-  stub("@clerk/nextjs/errors", {
-    isClerkAPIResponseError: (e: unknown) => Boolean((e as { clerkError?: boolean })?.clerkError),
+  // The Cognito session: tests sign in with signInAs(); the profile is created from a fixed identity.
+  stub("@/lib/auth/session", {
+    getSessionUserId: async () => state.userId,
+    getSessionAccessToken: async () => (state.userId ? `h.${Buffer.from(JSON.stringify({ sub: state.userId })).toString("base64url")}.s` : null),
+    getSessionUserInfo: async () => (state.userId ? { email: "test@example.com", name: "Test User" } : {}),
   });
   stub("@/lib/db", { connectDb: async () => mongoose });
   return {
     signInAs(userId: string | null) {
       state.userId = userId;
     },
-    clerk,
   };
 }
 

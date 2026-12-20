@@ -1,10 +1,12 @@
 import "server-only";
 import type { NextRequest } from "next/server";
+import { assertSameOrigin } from "@/lib/auth/request";
 import { describeError, providerStatus, toErrorResponse } from "@/lib/errors";
 import { reportError } from "@/lib/monitoring";
 import { bindSession, log, requestIdFrom, runWithRequestContext } from "@/lib/logger";
 
 type Params = Record<string, string>;
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 interface RouteContext<P extends Params> {
   params: P;
@@ -31,6 +33,7 @@ export function withRoute<P extends Params = Params>(
       const started = performance.now();
       let response: Response;
       try {
+        if (!SAFE_METHODS.has(req.method)) assertSameOrigin(req.headers); // CSRF: cookie-authenticated writes must come from our own site
         const params = await (ctx?.params ?? Promise.resolve({} as P));
         if (options.sessionParam) bindSession(params[options.sessionParam] ?? "");
         response = await handler(req, { params });

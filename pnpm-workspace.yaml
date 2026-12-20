@@ -3,7 +3,6 @@ nodeLinker: hoisted
 
 allowBuilds:
   core-js: false
-  "@clerk/shared": false
   msw: false
   onnxruntime-node: false
   protobufjs: false

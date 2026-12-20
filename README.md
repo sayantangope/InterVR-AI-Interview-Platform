@@ -15,7 +15,7 @@ AI mock-interview platform. A 3D avatar interviewer asks questions tailored to y
 
 Next.js 16 (App Router), React 19, TypeScript, Tailwind 4 + shadcn/ui, Vercel AI SDK with Gemini, AssemblyAI (STT), Unreal Speech (TTS), three.js / react-three-fiber (avatar), MediaPipe, Monaco.
 
-**Target stack (migration in progress, see [docs/PRD.md](docs/PRD.md) sections 3-4):** MongoDB Atlas + Mongoose, Clerk (Google sign-in), and AWS for the rest (S3, CloudFront, SES, SQS + Step Functions + Lambda, Amplify Hosting, CloudWatch, CDK), region `ap-south-1`. Supabase has been removed: auth is Clerk and data is MongoDB. File storage is a local-disk driver (`STORAGE_DRIVER=local`, the default) or a private Amazon S3 bucket (`STORAGE_DRIVER=s3`).
+**Target stack (migration in progress, see [docs/PRD.md](docs/PRD.md) sections 3-4):** MongoDB Atlas + Mongoose, Amazon Cognito (email and password), and AWS for the rest (S3, CloudFront, SES, SQS + Step Functions + Lambda, Amplify Hosting, CloudWatch, CDK), region `ap-south-1`. Supabase has been removed: auth is Amazon Cognito and data is MongoDB. File storage is a local-disk driver (`STORAGE_DRIVER=local`, the default) or a private Amazon S3 bucket (`STORAGE_DRIVER=s3`).
 
 ## Architecture
 
@@ -42,15 +42,17 @@ Next.js allows one dev server per project folder, so stop one before starting th
 
 ## API and code layout
 
-All endpoints live under `/api/v1` (plus the public `GET /api/health` and the signed `POST /api/webhooks/clerk`). Every handler does guard -> Zod validation -> module service, and answers `{ "data": ... }` or `{ "error": { "code", "message", "retryable" } }`. Raw database and provider errors are never returned. Each response carries an `x-request-id` header, and the same id (plus `sessionId` where there is one) is on every server log line. Logs are JSON (pino) and never contain transcripts, answers, code, resumes or other personal data. Set `LOG_LEVEL` to change verbosity.
+All endpoints live under `/api/v1` (plus the public `GET /api/health`). Every handler does guard -> Zod validation -> module service, and answers `{ "data": ... }` or `{ "error": { "code", "message", "retryable" } }`. Raw database and provider errors are never returned. Each response carries an `x-request-id` header, and the same id (plus `sessionId` where there is one) is on every server log line. Logs are JSON (pino) and never contain transcripts, answers, code, resumes or other personal data. Set `LOG_LEVEL` to change verbosity.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET/PATCH /me/profile`, `PATCH /me/account` | Profile and account |
+| `GET/PATCH /me/profile`, `PATCH /me/account` | Profile; account (display name, change password) |
+| `GET /me/session` | The signed-in user id, email and name (for the UI) |
+| `POST /auth/{signup,confirm,resend,login,logout,forgot,reset}` | Public email-and-password sign-in flows on Cognito (rate-limited, same-origin only) |
 | `GET /me/usage` | This month's interview quota (shown on the dashboard) |
 | `GET/POST /me/consents` | Where the caller stands on the camera/microphone and terms consents; record one (the server picks the version) |
 | `GET /me/export` | Download all of the caller's data as one JSON file |
-| `DELETE /me` | Delete the account: documents, files, then the Clerk user. Body `{ "confirm": "DELETE" }` |
+| `DELETE /me` | Delete the account: documents, files, then the Cognito user. Body `{ "confirm": "DELETE" }` |
 | `GET /me/progress` | Score trend per topic, weak areas with a ready-made practice setup, and history (50 sessions) |
 | `POST /resumes/upload-url`, `PUT /resumes/{id}/file` (local driver only), `POST /resumes/{id}/parse` | Resume upload and parsing |
 | `GET/POST /sessions`, `GET /sessions/{id}` | Create and read sessions; `POST` takes an optional `jdText` (job description, up to 10,000 characters) |
@@ -106,14 +108,21 @@ After pulling this change run `pnpm db:indexes` once to create the `userId_statu
 
 After pulling this change run `pnpm db:indexes` once to create the new ledger index.
 
-## Auth (Clerk)
+## Auth (Amazon Cognito, email and password)
 
-Sign-in is Clerk with Google only. Pages `/dashboard`, `/interview`, `/report`, `/profile` and `/onboarding` are protected by `src/proxy.ts`; API routes use the guards in `src/lib/auth/guards.ts` and answer JSON 401/403/404. A server layout sends users whose profile has `onboardingCompleted: false` to `/onboarding`.
+Sign-in is email + password on an Amazon Cognito user pool, through our own pages (`/login`, `/signup`, `/verify`, `/forgot`, `/reset`) and API routes (`/api/v1/auth/*`). There is no hosted UI, no redirect to another site and no third-party auth library. Pages `/dashboard`, `/progress`, `/interview`, `/report`, `/profile` and `/onboarding` are protected by `src/proxy.ts`; API routes use the guards in `src/lib/auth/guards.ts` and answer JSON 401/403/404. A server layout sends users whose profile has `onboardingCompleted: false` to `/onboarding`.
 
-1. In the [Clerk dashboard](https://dashboard.clerk.com) create an application and enable **Google** only (turn off email/password). Development uses Clerk's shared Google credentials. For production, create a Google Cloud OAuth client (Web), paste its client ID and secret into Clerk under *SSO connections > Google* (custom credentials), and add the authorised redirect URI that Clerk shows.
-2. Copy `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` from *API keys* into `.env.local`. Keep `NEXT_PUBLIC_CLERK_SIGN_IN_URL=/login` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL=/signup`.
-3. Webhook: *Webhooks > Add endpoint* with URL `https://<host>/api/webhooks/clerk`, subscribed to `user.created`, `user.updated`, `user.deleted`. Put its signing secret in `CLERK_WEBHOOK_SIGNING_SECRET`.
-4. Locally, expose the dev server with a tunnel (for example `ngrok http 3000`) and use its URL for the endpoint; the dashboard's *Testing* tab can send sample events. Without a tunnel the profile is created on first visit by `getOrCreateProfile` (the webhook is still needed for updates and deletes).
+How a session works: `login` calls Cognito (`USER_PASSWORD_AUTH`, with a client secret and `SECRET_HASH` computed on the server) and stores the access and refresh tokens in **httpOnly, SameSite=Lax cookies** (`iv_access`, 1 day; `iv_refresh`, 30 days; `Secure` in production). No token is ever in a response body or readable by page scripts. Every request verifies the access token with `aws-jwt-verify` (signature, issuer, client id, `token_use`, expiry); the user id is the token's `sub`. When the access token has expired, `src/proxy.ts` renews it with the refresh token before the page or route runs, and signs the person out if that fails. Mutations (`POST`/`PATCH`/`DELETE`) must come from the same origin. Wrong password and unknown email give the same answer; forgot-password and resend answer the same for any address.
+
+Setup (one time, needs the owner's explicit OK because it creates AWS resources):
+
+1. `cd infra && npx cdk deploy IntervrAuth --profile <admin-profile>` creates the pool `intervr-users` (email sign-in, verified by a code, password 8+ characters with upper, lower and a digit, no MFA, deletion protection, retained on stack delete), the confidential app client `intervr-web-server`, and the managed IAM policy `intervr-app-cognito-access` (`AdminDeleteUser`, `AdminGetUser`, `AdminUserGlobalSignOut` on the pool). Note the outputs `UserPoolId` and `UserPoolClientId`.
+2. Read the client secret (it is deliberately not a stack output): `aws cognito-idp describe-user-pool-client --user-pool-id <id> --client-id <id> --query UserPoolClient.ClientSecret --output text --region ap-south-1`.
+3. Put `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_CLIENT_SECRET` in `.env.local` (and in the host's environment). The region is `AWS_REGION`.
+4. Attach the managed policy `intervr-app-cognito-access` to whatever role or user the web app runs as (the Amplify compute role in production, your CLI profile or the `APP_AWS_*` user locally). Account deletion and the data export need it; sign-in itself needs no IAM permissions.
+5. Email: the pool uses Cognito's default sender, which is capped at about 50 emails a day. That is fine for testing; before real users, point the pool at a verified SES identity (*User pool > Messaging > Email*).
+
+Notes: there is no social sign-in and no username, only the email. Accounts created in the old Clerk development instance do not exist in Cognito, and their profile rows (keyed `user_...`) are orphaned; there was no production data, so people simply sign up again. Because there is no cross-site handshake redirect, the app hosts on AWS Amplify without the URL-length problem Clerk's development instance caused there.
 
 ## File storage (Amazon S3)
 
@@ -146,27 +155,27 @@ On a host that reserves the `AWS_*` variable names (Vercel) there is no role and
 - **Consent before camera and microphone.** The dashboard and the interview room show a notice and make no `getUserMedia` call until it is accepted. The server stores each acceptance in `consents` (kind, version, time) and enforces it: `POST /sessions` answers 403 `consent_required` without a current `camera_mic` consent, and finishing onboarding answers 409 `terms_required` without a current `terms` consent (the onboarding form has a required Terms and Privacy checkbox). To ask everyone again after changing the text, bump `CONSENT_VERSIONS` in `src/modules/consent/schemas.ts`.
 - **Privacy policy and terms** are at `/privacy` and `/terms`. They are **drafts** with `[placeholders]` (company, contact, grievance officer, governing court) and a banner saying so; have them reviewed before launch, check each statement against what you actually run (retention, encryption, processors) and remove the banner. Their version line shows the same `CONSENT_VERSIONS` value.
 - **Export.** Profile page, *Download my data*, or `GET /api/v1/me/export`: profile, resume details (with a 5-minute download link per resume file on S3), interviews with answers and grading, reports, integrity events, usage and consents. Internal fields (storage keys, the hidden answer outline, idempotency and audio keys) are left out. Limited to 5 an hour per user when `RATE_LIMIT_ENABLED=true`.
-- **Delete.** Profile page, *Delete account* (type DELETE), or `DELETE /api/v1/me` with `{ "confirm": "DELETE" }`. It deletes the user's documents, then their files, then the Clerk user last, so a failed step is a retryable 502 `account_delete_incomplete` and the person can still sign in to retry. Every step is safe to repeat, and the Clerk `user.deleted` webhook runs the same cleanup again.
+- **Delete.** Profile page, *Delete account* (type DELETE), or `DELETE /api/v1/me` with `{ "confirm": "DELETE" }`. It deletes the user's documents, then their files, then the Cognito user last, so a failed step is a retryable 502 `account_delete_incomplete` and the person can still sign in to retry. Every step is safe to repeat.
 
 After pulling this change run `pnpm db:indexes` once (new `consents` index).
 
 ## Monitoring, analytics and health
 
-- **Errors (Sentry).** Off unless `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser) are set; a DSN is not a secret, use the same value for both. Sentry 11 collects cookies, headers, request bodies and query strings by default, so `src/lib/sentry-options.ts` switches every category off (checked at build time against the SDK) and `src/lib/sentry-scrub.ts` strips what is left. Events carry the error, its stack and the Clerk user id only: no replay, no tracing, no console output. Browser events go through `/monitoring` on your own domain. Set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` on the deploy to upload source maps. The AWS Lambda workers are not covered yet.
-- **Funnel (PostHog).** Off unless `NEXT_PUBLIC_POSTHOG_KEY` is set; `NEXT_PUBLIC_POSTHOG_HOST` is your project's region (for example `https://eu.i.posthog.com`). Four events only: `signup_completed`, `interview_started`, `interview_completed`, `report_viewed`, each with an allowlist of non-text properties (`src/lib/analytics.ts`). No cookies or local storage, no autocapture, page views or session replay; the person is the Clerk id, never a name or email. Requests go through `/ingest` on your own domain. In PostHog, build the funnel under *Product analytics > New insight > Funnel* with the steps `signup_completed` > `interview_started` > `report_viewed`.
+- **Errors (Sentry).** Off unless `SENTRY_DSN` (server) and `NEXT_PUBLIC_SENTRY_DSN` (browser) are set; a DSN is not a secret, use the same value for both. Sentry 11 collects cookies, headers, request bodies and query strings by default, so `src/lib/sentry-options.ts` switches every category off (checked at build time against the SDK) and `src/lib/sentry-scrub.ts` strips what is left. Events carry the error, its stack and the user id only: no replay, no tracing, no console output. Browser events go through `/monitoring` on your own domain. Set `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and `SENTRY_PROJECT` on the deploy to upload source maps. The AWS Lambda workers are not covered yet.
+- **Funnel (PostHog).** Off unless `NEXT_PUBLIC_POSTHOG_KEY` is set; `NEXT_PUBLIC_POSTHOG_HOST` is your project's region (for example `https://eu.i.posthog.com`). Four events only: `signup_completed`, `interview_started`, `interview_completed`, `report_viewed`, each with an allowlist of non-text properties (`src/lib/analytics.ts`). No cookies or local storage, no autocapture, page views or session replay; the person is the user id, never a name or email. Requests go through `/ingest` on your own domain. In PostHog, build the funnel under *Product analytics > New insight > Funnel* with the steps `signup_completed` > `interview_started` > `report_viewed`.
 - **Health.** `GET /api/health` pings MongoDB (2 s limit) and answers 200 `{ "status": "ok" }` or 503 `{ "status": "degraded" }` with no error text; point your uptime monitor or load balancer at it. `HEAD /api/health` is a cheap liveness check that does not touch the database.
 
 ## End-to-end smoke test (Playwright)
 
-`pnpm e2e` starts the app on port 3100 against an in-memory MongoDB with every AI and voice call mocked (`AI_MOCKS=true`, refused in production), so it costs nothing and never touches real data or keys. The public tests (health, legal pages, signed-out redirect, API 401) always run. The signed-in test signs in with a Clerk testing token, finishes onboarding, accepts the camera/microphone notice, answers five questions by typing and checks the report (mock score 78, Hire).
+`pnpm e2e` starts the app on port 3100 against an in-memory MongoDB with every AI and voice call mocked (`AI_MOCKS=true`, refused in production), so it costs nothing and never touches real data or keys. The public tests (health, legal pages, signed-out redirect, API 401) always run. The signed-in test signs in through the real `/login` form with a Cognito test user, finishes onboarding, accepts the camera/microphone notice, answers five questions by typing and checks the report (mock score 78, Hire).
 
 One-time setup for the signed-in test:
 
-1. In a Clerk **development** instance create a user (any email, for example `e2e@example.com`). No password is needed: the test signs in through Clerk's backend API.
-2. Put `E2E_CLERK_USER_EMAIL=<that email>` in `.env.local`. By default the app's own `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are used; set `E2E_CLERK_PUBLISHABLE_KEY` and `E2E_CLERK_SECRET_KEY` to use a separate instance.
-3. `pnpm e2e:install` (downloads Chromium), then `pnpm e2e`. It can run next to `pnpm dev`: the e2e server builds into `.next-e2e`.
+1. Use a Cognito **development** pool (the app's own dev pool is fine, never production). Put `E2E_COGNITO_USER_EMAIL=<a throwaway address>` in `.env.local`; the pool settings default to the app's own `COGNITO_*` (or set `E2E_COGNITO_USER_POOL_ID`, `E2E_COGNITO_CLIENT_ID`, `E2E_COGNITO_CLIENT_SECRET`).
+2. Have AWS credentials (a CLI profile or keys) allowed to call `cognito-idp:AdminCreateUser` and `AdminSetUserPassword` on that pool. Before the tests, `e2e/global.setup.ts` creates the user (verified, no email sent) and sets a random password for that run.
+3. `pnpm e2e:install` (downloads Chromium), then `pnpm e2e`. It can run next to `pnpm dev`: the e2e server builds into `.next-e2e`. Without the email the signed-in test is skipped.
 
-In CI the `e2e` job runs only when the repository secrets `E2E_CLERK_PUBLISHABLE_KEY`, `E2E_CLERK_SECRET_KEY` and `E2E_CLERK_USER_EMAIL` exist (it needs a development instance, never production keys).
+In CI the `e2e` job runs only when the repository secrets `E2E_COGNITO_USER_POOL_ID`, `E2E_COGNITO_CLIENT_ID`, `E2E_COGNITO_CLIENT_SECRET`, `E2E_COGNITO_USER_EMAIL`, `E2E_AWS_ACCESS_KEY_ID` and `E2E_AWS_SECRET_ACCESS_KEY` exist. Give that AWS key only the two actions above on the dev pool.
 
 ## Environment variables
 

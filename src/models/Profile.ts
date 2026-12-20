@@ -1,6 +1,6 @@
 import mongoose, { Schema, type InferSchemaType } from "mongoose";
 
-// 1:1 with the Clerk user. userId is the Clerk user ID ("user_...").
+// 1:1 with the Cognito user. userId is the Cognito `sub` (a UUID).
 const profileSchema = new Schema(
   {
     userId: { type: String, required: true },

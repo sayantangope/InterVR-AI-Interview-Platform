@@ -9,7 +9,7 @@ import {
   Zap,
   PlayCircle,
 } from "lucide-react";
-import { useAuth } from "@clerk/nextjs";
+import { useAuth } from "@/components/AuthProvider";
 
 export default function Home() {
   const { isSignedIn: isLoggedIn } = useAuth();

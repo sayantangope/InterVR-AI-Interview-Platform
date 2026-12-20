@@ -7,11 +7,10 @@ import { exportUserData as exportReports } from "../reporting/service";
 
 export const EXPORT_FORMAT = "intervr-export-v1";
 
-/** What we know about the person from the sign-in provider (injected: Clerk in the app, a stub in tests). */
-export interface ClerkAccountInfo {
+/** What we know about the person from the sign-in provider (injected: Cognito in the app, a stub in tests). */
+export interface AccountInfo {
   email: string | null;
   name: string | null;
-  username: string | null;
   createdAt: string | null;
 }
 
@@ -20,7 +19,7 @@ export interface ClerkAccountInfo {
  * PRD 1.5): each module exports only its own data, filtered by this user.
  * Nothing here takes a user id from the request.
  */
-export async function exportAllUserData(userId: string, deps: { getAccount: (userId: string) => Promise<ClerkAccountInfo | null> }) {
+export async function exportAllUserData(userId: string, deps: { getAccount: (userId: string) => Promise<AccountInfo | null> }) {
   const [account, profile, sessions, reports, integrityEvents, consents, usage] = await Promise.all([
     deps.getAccount(userId).catch(() => null), // the export must not fail because the sign-in provider is slow
     exportProfile(userId),

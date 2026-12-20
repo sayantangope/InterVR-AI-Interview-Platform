@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useClerk, useUser } from "@clerk/nextjs";
 import { LogOut } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useAuth, useSessionUser } from "./AuthProvider";
 import { ModeToggle } from "./ModeToggle";
 
 interface NavLinksProps {
@@ -13,9 +13,9 @@ interface NavLinksProps {
 
 export function NavLinks({ isSignedIn }: NavLinksProps) {
   const pathname = usePathname();
-  const { user } = useUser();
-  const { signOut } = useClerk();
-  const initials = (user?.fullName || user?.username || "U").trim().charAt(0).toUpperCase();
+  const user = useSessionUser();
+  const { signOut } = useAuth();
+  const initials = (user?.name || user?.email || "U").trim().charAt(0).toUpperCase();
 
   return (
     <div className="flex items-center gap-4">
@@ -42,14 +42,13 @@ export function NavLinks({ isSignedIn }: NavLinksProps) {
           {pathname !== "/profile" && (
             <Link href="/profile" aria-label="Open your profile" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <Avatar className="h-8 w-8">
-                <AvatarImage src={user?.imageUrl} alt="" />
                 <AvatarFallback>{initials}</AvatarFallback>
               </Avatar>
             </Link>
           )}
           <button
             type="button"
-            onClick={() => signOut({ redirectUrl: "/" })}
+            onClick={() => void signOut()}
             aria-label="Sign out"
             title="Sign out"
             className="text-muted-foreground hover:text-foreground transition-colors"

@@ -115,9 +115,8 @@ export class JobsStack extends cdk.Stack {
       esbuildArgs: {
         // "server-only" resolves to its empty build under this condition.
         "--conditions": "react-server",
-        // Shared code imports Next and Clerk only for web-only helpers; swap them for tiny shims.
+        // Shared code imports Next only for web-only helpers; swap them for tiny shims.
         "--alias:next/server": path.join(LAMBDAS, "shared", "next-server-shim.ts"),
-        "--alias:@clerk/nextjs/server": path.join(LAMBDAS, "shared", "clerk-server-shim.ts"),
       },
     };
 

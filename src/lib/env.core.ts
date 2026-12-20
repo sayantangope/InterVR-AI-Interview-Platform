@@ -38,12 +38,13 @@ export const envSchema = z
     MONGODB_URI: z.string().trim().min(1),
     MONGODB_DB: optional(),
     MONGODB_MAX_POOL_SIZE: withDefault(z.coerce.number().int().min(1).max(100), 10),
-    /** "web" = the Next.js app; "worker" = an AWS Lambda running src/jobs (no Clerk, no browser keys). */
+    /** "web" = the Next.js app; "worker" = an AWS Lambda running src/jobs (no sign-in, no browser keys). */
     APP_RUNTIME: withDefault(z.enum(["web", "worker"]), "web"),
-    // Clerk (web only; checked below)
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: optional(),
-    CLERK_SECRET_KEY: optional(),
-    CLERK_WEBHOOK_SIGNING_SECRET: optional(),
+    // Amazon Cognito (sign-in; web only, checked below). The client secret is read with
+    // `aws cognito-idp describe-user-pool-client`; the region comes from AWS_REGION.
+    COGNITO_USER_POOL_ID: optional(),
+    COGNITO_CLIENT_ID: optional(),
+    COGNITO_CLIENT_SECRET: optional(),
     // Storage
     STORAGE_DRIVER: withDefault(z.enum(["local", "s3"]), "local"),
     LOCAL_UPLOAD_DIR: withDefault(z.string().trim().min(1), ".local-uploads"),
@@ -87,7 +88,7 @@ export const envSchema = z
       ctx.addIssue({ code: "custom", path: ["S3_BUCKET"], message: "required when STORAGE_DRIVER=s3" });
     }
     if (env.APP_RUNTIME === "web") {
-      for (const name of ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"] as const) {
+      for (const name of ["COGNITO_USER_POOL_ID", "COGNITO_CLIENT_ID", "COGNITO_CLIENT_SECRET"] as const) {
         if (!env[name]) ctx.addIssue({ code: "custom", path: [name], message: "required for the web app" });
       }
     }

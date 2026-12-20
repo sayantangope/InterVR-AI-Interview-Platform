@@ -5,7 +5,8 @@ import { Toaster } from "react-hot-toast";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { AppClerkProvider } from "@/components/AppClerkProvider";
+import { AuthProvider } from "@/components/AuthProvider";
+import { getSessionUserId } from "@/lib/auth/session";
 import { AnalyticsProvider } from "@/components/AnalyticsProvider";
 import { MonitoringIdentity } from "@/components/MonitoringIdentity";
 import "./globals.css";
@@ -26,11 +27,12 @@ export const metadata: Metadata = {
     "Master your interviews with realistic 3D AI avatars and real-time behavioral analytics.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const userId = await getSessionUserId();
   return (
     <html
       lang="en"
@@ -44,14 +46,14 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <AppClerkProvider>
+          <AuthProvider initialUserId={userId}>
             <MonitoringIdentity />
             <AnalyticsProvider />
             <Navbar />
             <main className="flex-1 flex flex-col">{children}</main>
             <Footer />
             <Toaster position="bottom-right" />
-          </AppClerkProvider>
+          </AuthProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -1,16 +1,5 @@
 @import "tailwindcss";
 @import "shadcn/tailwind.css";
-@import "@clerk/themes/shadcn.css";
-
-/* Lets Tailwind utilities override Clerk component styles (see AppClerkProvider). */
-@layer theme, base, clerk, components, utilities;
-
-/* We replace Clerk's "Manage account" with our own /profile account form. */
-.cl-userButtonPopoverActionButton__manageAccount,
-.cl-userButtonPopoverFooter,
-.cl-footer {
-  display: none !important;
-}
 
 @custom-variant dark (&:is(.dark *));
 

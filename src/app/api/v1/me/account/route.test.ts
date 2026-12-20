@@ -2,21 +2,26 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { NextRequest } from "next/server";
 import { Profile } from "@/models";
-import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
+import { makeFakeCognito } from "@/test/fake-cognito";
 import { noParams } from "@/test/fixtures";
+import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 
 const env = mockRouteEnv();
+const fake = makeFakeCognito();
+let sub: string;
 before(startTestDb);
 after(stopTestDb);
 beforeEach(async () => {
   await clearTestDb();
-  env.signInAs("user_a");
-  env.clerk.passwordEnabled = false;
-  env.clerk.passwordOk = true;
-  env.clerk.reject = null;
-  env.clerk.updates.length = 0;
-  env.clerk.verifyCalls = 0;
+  const { setCognitoForTests } = await import("@/lib/auth/cognito");
+  fake.users.clear();
+  fake.calls.length = 0;
+  fake.admin.renamed.length = 0;
+  fake.failMethod("changePassword", null);
+  sub = fake.addConfirmedUser("a@example.com", "OldPassw0rd");
+  setCognitoForTests(fake.api);
+  env.signInAs(sub);
 });
 
 const patch = async (body: unknown) => {
@@ -24,70 +29,63 @@ const patch = async (body: unknown) => {
   return PATCH(
     new NextRequest("http://localhost/api/v1/me/account", {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "http://localhost", host: "localhost" },
       body: JSON.stringify(body),
     }),
     noParams,
   );
 };
 
-test("401 when signed out and nothing reaches Clerk", async () => {
+test("401 when signed out and nothing reaches Cognito", async () => {
   env.signInAs(null);
-  assert.equal((await patch({ username: "new_name" })).status, 401);
-  assert.equal(env.clerk.updates.length, 0);
+  assert.equal((await patch({ name: "New Name" })).status, 401);
+  assert.deepEqual(fake.calls, []);
 });
 
-test("validates input: unknown keys, empty update, bad username, short password", async () => {
-  for (const bad of [{}, { userId: "user_b", username: "valid_name" }, { username: "a b" }, { username: "abc" }, { newPassword: "short" }]) {
+test("validates input: unknown keys, empty update, username (gone), short password, password without the current one", async () => {
+  for (const bad of [{}, { userId: "x", name: "Valid Name" }, { username: "valid_name" }, { newPassword: "short", currentPassword: "OldPassw0rd" }, { newPassword: "NewPassw0rd1" }]) {
     assert.equal((await patch(bad)).status, 400, JSON.stringify(bad));
   }
-  assert.equal(env.clerk.updates.length, 0);
+  assert.deepEqual(fake.calls, []);
 });
 
-test("updates the username for the signed-in user only", async () => {
-  const res = await patch({ username: "ada_l" });
+test("changes the password with the correct current one", async () => {
+  const res = await patch({ currentPassword: "OldPassw0rd", newPassword: "NewPassw0rd1" });
   assert.equal(res.status, 200);
-  assert.deepEqual(env.clerk.updates, [{ userId: "user_a", params: { username: "ada_l" } }]);
-  assert.equal((await res.json()).data.username, "ada_l");
+  assert.deepEqual((await res.json()).data, { name: null, passwordChanged: true });
+  assert.equal(fake.users.get("a@example.com")?.password, "NewPassw0rd1");
 });
 
-test("a Google-only account can set a first password without a current one, signing out other sessions", async () => {
-  const res = await patch({ newPassword: "correct horse battery" });
-  assert.equal(res.status, 200);
-  assert.equal(env.clerk.verifyCalls, 0);
-  assert.deepEqual(env.clerk.updates[0].params, { password: "correct horse battery", signOutOfOtherSessions: true });
-  assert.equal((await res.json()).data.passwordEnabled, true);
+test("a wrong current password is a 403 and nothing changes", async () => {
+  const res = await patch({ currentPassword: "nope-nope", newPassword: "NewPassw0rd1" });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.message, "Your current password is incorrect.");
+  assert.equal(fake.users.get("a@example.com")?.password, "OldPassw0rd");
 });
 
-test("changing an existing password needs the correct current password", async () => {
-  env.clerk.passwordEnabled = true;
-  assert.equal((await patch({ newPassword: "correct horse battery" })).status, 400);
-
-  env.clerk.passwordOk = false;
-  assert.equal((await patch({ newPassword: "correct horse battery", currentPassword: "wrong" })).status, 403);
-  assert.equal(env.clerk.updates.length, 0);
-
-  env.clerk.passwordOk = true;
-  assert.equal((await patch({ newPassword: "correct horse battery", currentPassword: "old-one" })).status, 200);
-  assert.equal(env.clerk.updates.length, 1);
-});
-
-test("Clerk's own rejection (e.g. username taken) is shown as a friendly 422", async () => {
-  env.clerk.reject = Object.assign(new Error("x"), {
-    clerkError: true,
-    errors: [{ message: "taken", longMessage: "That username is taken. Please try another." }],
-  });
-  const res = await patch({ username: "taken_name" });
+test("a password that breaks the pool's rule is a 422 with the rule", async () => {
+  const res = await patch({ currentPassword: "OldPassw0rd", newPassword: "alllowercase" });
   assert.equal(res.status, 422);
-  assert.deepEqual((await res.json()).error, {
-    code: "clerk_rejected", message: "That username is taken. Please try another.", retryable: false,
-  });
+  assert.match((await res.json()).error.message, /uppercase/);
 });
 
-test("updates the name in Clerk and in our profile", async () => {
-  await Profile.create({ userId: "user_a", email: "a@example.com", fullName: "Old Name", onboardingCompleted: true });
+test("Cognito throttling is a 429", async () => {
+  fake.failMethod("changePassword", "LimitExceededException");
+  assert.equal((await patch({ currentPassword: "OldPassw0rd", newPassword: "NewPassw0rd1" })).status, 429);
+});
+
+test("a rejected password leaves the name alone", async () => {
+  await Profile.create({ userId: sub, email: "a@example.com", fullName: "Old Name", onboardingCompleted: true });
+  const res = await patch({ name: "New Name", currentPassword: "wrong-one", newPassword: "NewPassw0rd1" });
+  assert.equal(res.status, 403);
+  assert.equal((await Profile.findOne({ userId: sub }))?.fullName, "Old Name");
+  assert.deepEqual(fake.admin.renamed, []);
+});
+
+test("updates the name in Cognito and in our profile", async () => {
+  await Profile.create({ userId: sub, email: "a@example.com", fullName: "Old Name", onboardingCompleted: true });
   const res = await patch({ name: "Ada Lovelace King" });
   assert.equal(res.status, 200);
-  assert.deepEqual(env.clerk.updates[0].params, { firstName: "Ada", lastName: "Lovelace King" });
-  assert.equal((await Profile.findOne({ userId: "user_a" }))?.fullName, "Ada Lovelace King");
+  assert.equal(fake.users.get("a@example.com")?.name, "Ada Lovelace King");
+  assert.equal((await Profile.findOne({ userId: sub }))?.fullName, "Ada Lovelace King");
 });

@@ -78,7 +78,7 @@ test("a user with no data gets an empty but well-formed export", async () => {
 
 test("a failing sign-in provider does not fail the export", async () => {
   const { exportAllUserData } = await import("./export-user-data");
-  const data = await exportAllUserData("user_a", { getAccount: async () => { throw new Error("clerk down"); } });
+  const data = await exportAllUserData("user_a", { getAccount: async () => { throw new Error("provider down"); } });
   assert.equal(data.account, null);
 });
 

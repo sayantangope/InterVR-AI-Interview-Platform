@@ -1,9 +1,9 @@
 // Starts the app for the Playwright smoke test (`pnpm e2e`):
 //   - an in-memory MongoDB, so the run never touches a real database and every
-//     run starts empty (the same Clerk test user always lands on onboarding);
+//     run starts empty (the same Cognito test user always lands on onboarding);
 //   - `next dev` on port 3100 with every AI and voice call mocked (AI_MOCKS),
 //     uploads in a temp folder, jobs inline, email printed, no limits, no Sentry/PostHog.
-// Clerk keys come from the environment (E2E_CLERK_* mapped by playwright.config.ts).
+// Cognito settings come from the environment (E2E_COGNITO_* mapped by playwright.config.ts).
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -32,11 +32,10 @@ const env = {
   NEXT_PUBLIC_POSTHOG_KEY: "",
   LOG_LEVEL: "warn",
   NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${PORT}`,
-  // Clerk routes (same values as .env.example), so CI needs no .env file.
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL || "/login",
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL || "/signup",
-  NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL || "/dashboard",
-  NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL || "/onboarding",
+  // Public pages never reach Cognito; placeholders keep env validation happy when no real pool is set.
+  COGNITO_USER_POOL_ID: process.env.COGNITO_USER_POOL_ID || "ap-south-1_placeholder",
+  COGNITO_CLIENT_ID: process.env.COGNITO_CLIENT_ID || "placeholder-client-id",
+  COGNITO_CLIENT_SECRET: process.env.COGNITO_CLIENT_SECRET || "placeholder-client-secret",
   NEXT_DIST_DIR: ".next-e2e",
   NEXT_TELEMETRY_DISABLED: "1",
 };

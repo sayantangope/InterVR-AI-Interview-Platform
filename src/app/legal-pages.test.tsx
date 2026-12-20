@@ -17,7 +17,7 @@ for (const [name, Page] of [["privacy", PrivacyPage], ["terms", TermsPage]] as c
 
 test("the privacy policy names every provider that receives personal data and the user's rights", () => {
   const html = renderToStaticMarkup(<PrivacyPage />);
-  for (const provider of ["Clerk", "MongoDB Atlas", "Gemini", "AssemblyAI", "Unreal Speech", "Upstash", "Sentry", "PostHog"]) {
+  for (const provider of ["Amazon Cognito", "MongoDB Atlas", "Gemini", "AssemblyAI", "Unreal Speech", "Upstash", "Sentry", "PostHog"]) {
     assert.ok(html.includes(provider), provider);
   }
   assert.match(html, /Download my data/);

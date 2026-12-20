@@ -29,7 +29,7 @@ async function rejection(p: Promise<unknown>): Promise<AppError> {
 }
 
 describe("requireUser", () => {
-  it("returns the Clerk user id", async () => {
+  it("returns the session user id", async () => {
     assert.deepEqual(await guards({ userId: "user_1" }).requireUser(), { userId: "user_1" });
   });
 

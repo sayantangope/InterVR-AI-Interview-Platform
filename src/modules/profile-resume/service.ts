@@ -1,5 +1,5 @@
 import "server-only";
-import { currentUser } from "@clerk/nextjs/server";
+import { getSessionUserInfo } from "@/lib/auth/session";
 import { buildResumePrompt } from "@/lib/ai/prompts/resume";
 import type { CandidateContext } from "@/lib/ai/prompts/shared";
 import { getLLMProvider } from "@/lib/ai/providers";
@@ -10,8 +10,8 @@ import { AppError, badRequest, notFound, payloadTooLarge, unsupportedType } from
 import { getStorage, isResumeKeyOwnedBy, newResumeKey } from "@/lib/storage";
 import { asPlan, recordLlmUsage, type Plan } from "../billing/service";
 import { requireTermsConsent } from "../consent/service";
-import { fieldsFromClerkUser, fieldsFromWebhookUser } from "./clerk-profile";
 import { makeGetOrCreateProfile } from "./get-or-create";
+import { fieldsFromCognitoUser } from "./identity-fields";
 import {
   createResume,
   deleteProfileData,
@@ -23,21 +23,18 @@ import {
   setResumeParsed,
   setResumeStatus,
   updateEditableProfile,
-  upsertProfileFromClerk,
+  upsertProfileFields,
 } from "./repo";
 import { MAX_RESUME_BYTES, type ProfilePatch, type ResumeUploadInput } from "./schemas";
 import { toClientProfile } from "./serializers";
 
 const create = makeGetOrCreateProfile({
   getProfile,
-  loadClerkFields: async () => {
-    const user = await currentUser();
-    return user ? fieldsFromClerkUser(user) : {};
-  },
-  upsert: upsertProfileFromClerk,
+  loadIdentityFields: async () => fieldsFromCognitoUser(await getSessionUserInfo()),
+  upsert: upsertProfileFields,
 });
 
-/** The profile, created from the signed-in Clerk user if the webhook has not arrived yet. */
+/** The profile, created from the signed-in Cognito user on first sight. */
 export async function getOrCreateProfile(userId: string) {
   await connectDb();
   return create(userId);
@@ -166,11 +163,6 @@ export async function parseResume(userId: string, resumeId: string): Promise<voi
     await setResumeStatus(userId, resumeId, "failed").catch(() => {});
     throw error;
   }
-}
-
-/** Clerk `user.created` / `user.updated`: idempotent, sparse events never wipe data. */
-export function upsertProfileFromWebhook(userId: string, user: Parameters<typeof fieldsFromWebhookUser>[0]) {
-  return upsertProfileFromClerk(userId, fieldsFromWebhookUser(user));
 }
 
 /** Removes the profile and resume documents (stored files are removed by the caller). */

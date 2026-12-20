@@ -16,7 +16,7 @@ export default function PrivacyPage() {
 
       <h2>1. What we collect</h2>
       <ul>
-        <li><strong>Account:</strong> name, email address, profile picture and sign-in method, held by our sign-in provider (Clerk) and copied to our database.</li>
+        <li><strong>Account:</strong> name and email address, held by our sign-in provider (Amazon Cognito) and copied to our database.</li>
         <li><strong>Profile:</strong> institution, year of study, CGPA, country, state/region and target role, which you enter during onboarding.</li>
         <li><strong>Resume:</strong> the PDF you upload and the structured summary (skills, projects, education) the AI extracts from it.</li>
         <li><strong>Interview content:</strong> the topics, difficulty and optional job description you choose; the questions asked; your answers (as text transcribed from your voice, or typed); code you submit; and the AI&apos;s scores and feedback.</li>
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
       <table>
         <thead><tr><th>Provider</th><th>Purpose</th><th>Data</th></tr></thead>
         <tbody>
-          <tr><td>Clerk</td><td>Sign-in and accounts</td><td>Account details</td></tr>
+          <tr><td>Amazon Cognito (AWS, Mumbai)</td><td>Sign-in and accounts</td><td>Name, email address, password (stored hashed by Cognito)</td></tr>
           <tr><td>MongoDB Atlas (AWS, Mumbai)</td><td>Database</td><td>All data in section 1</td></tr>
           <tr><td>Amazon Web Services (ap-south-1)</td><td>File storage, background jobs, email, hosting</td><td>Resume PDF, report email</td></tr>
           <tr><td>Google (Gemini)</td><td>Question generation, grading, resume parsing, reports</td><td>Resume, answers, code, job description</td></tr>

@@ -15,7 +15,7 @@ export class InvalidIdError extends Error {
   }
 }
 
-/** userId is the Clerk ID taken from auth(); reject anything that isn't a plain string. */
+/** userId is the Cognito `sub` from the verified session; reject anything that isn't a plain string. */
 export function assertUserId(userId: unknown): string {
   if (typeof userId !== "string" || !userId) throw new Error("userId is required");
   return userId;

@@ -28,7 +28,7 @@ test("an unexpected error is reported to Sentry, an expected AppError is not", a
   assert.equal(reported.length, 1, "an expected error must not be reported");
 });
 
-test("identifyUser tags errors with the Clerk id and nothing else", async () => {
+test("identifyUser tags errors with the user id and nothing else", async () => {
   const { identifyUser } = await import("@/lib/monitoring");
   identifyUser("user_abc");
   assert.deepEqual(users, [{ id: "user_abc" }]);

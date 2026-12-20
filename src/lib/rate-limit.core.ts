@@ -1,6 +1,6 @@
 import { rateLimited } from "@/lib/errors";
 
-export type RateLimitBucket = "grade" | "tts" | "export";
+export type RateLimitBucket = "grade" | "tts" | "export" | "auth";
 
 /** What the Upstash limiter answers (the subset we use). */
 export interface LimitResult {
@@ -25,6 +25,7 @@ const MESSAGES: Record<RateLimitBucket, string> = {
   grade: "You're answering too quickly. Please wait a moment before submitting again.",
   tts: "Too many voice requests. Please wait a moment and retry.",
   export: "You can download your data a few times an hour. Please try again later.",
+  auth: "Too many attempts. Please wait a minute and try again.",
 };
 
 /**
