@@ -1,9 +1,9 @@
 // Starts the app for the Playwright smoke test (`pnpm e2e`):
 //   - an in-memory MongoDB, so the run never touches a real database and every
-//     run starts empty (the same Clerk test user always lands on onboarding);
+//     run starts empty (the same Cognito test user always lands on onboarding);
 //   - `next dev` on port 3100 with every AI and voice call mocked (AI_MOCKS),
 //     uploads in a temp folder, jobs inline, email printed, no limits, no Sentry/PostHog.
-// Clerk keys come from the environment (E2E_CLERK_* mapped by playwright.config.ts).
+// Cognito settings come from the environment (E2E_COGNITO_* mapped by playwright.config.ts).
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";

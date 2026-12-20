@@ -63,7 +63,6 @@
   "devDependencies": {
     "@aws-sdk/client-secrets-manager": "^3.1193.0",
     "@aws-sdk/client-sfn": "^3.1193.0",
-    "@clerk/testing": "^2.3.21",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/aws-lambda": "^8.10.165",

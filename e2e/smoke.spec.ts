@@ -1,8 +1,8 @@
-import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { expect, test } from "@playwright/test";
 
-const hasClerk = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY);
-const testUserEmail = process.env.E2E_CLERK_USER_EMAIL;
+// global.setup.ts sets the password only when a Cognito pool and E2E_COGNITO_USER_EMAIL are configured.
+const testUserEmail = process.env.E2E_COGNITO_USER_EMAIL;
+const testUserPassword = () => process.env.E2E_COGNITO_PASSWORD;
 
 test.describe("public surface (no sign-in needed)", () => {
   test("health reports MongoDB up, and the legal pages are served", async ({ request, page }) => {
@@ -24,14 +24,15 @@ test.describe("public surface (no sign-in needed)", () => {
 });
 
 test.describe("signed-in smoke test (mocked AI)", () => {
-  test.skip(!hasClerk || !testUserEmail, "Needs a Clerk development instance: set E2E_CLERK_PUBLISHABLE_KEY, E2E_CLERK_SECRET_KEY and E2E_CLERK_USER_EMAIL.");
+  test.skip(!testUserEmail || !testUserPassword(), "Needs a Cognito development pool: set COGNITO_* (or E2E_COGNITO_*) and E2E_COGNITO_USER_EMAIL, with AWS credentials for the setup.");
 
   test("sign in, onboarding, consent, interview with typed answers, report", async ({ page }) => {
-    await setupClerkTestingToken({ page });
-
-    // Sign in through Clerk's backend API (no password, no email code).
-    await page.goto("/");
-    await clerk.signIn({ page, emailAddress: testUserEmail! });
+    // Sign in through the real form.
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(testUserEmail!);
+    await page.getByLabel("Password").fill(testUserPassword()!);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/(dashboard|onboarding)/);
 
     // A new database has no profile for this user, so onboarding comes first.
     await page.goto("/dashboard");
