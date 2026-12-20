@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useClerk } from "@clerk/nextjs";
 import toast from "react-hot-toast";
 import { Download, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { api, apiRaw } from "@/lib/api-client";
+import { useAuth } from "./AuthProvider";
 import { filenameFromDisposition } from "@/lib/download";
 
 const CONFIRM_WORD = "DELETE";
 
 /** Profile page: download everything we hold about you, or delete the account (PRD 1.5). */
 export function PrivacyDataCard() {
-  const { signOut } = useClerk();
+  const { signOut } = useAuth();
   const [downloading, setDownloading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -45,7 +45,7 @@ export function PrivacyDataCard() {
     try {
       await api("/me", { method: "DELETE", json: { confirm: CONFIRM_WORD }, fallback: "Could not delete your account. Please try again." });
       setDeleted(true);
-      await signOut({ redirectUrl: "/" });
+      await signOut();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not delete your account. Please try again.");
       setDeleting(false);
