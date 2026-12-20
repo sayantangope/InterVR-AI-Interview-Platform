@@ -1,3 +1,6 @@
+# Flat node_modules: Amplify's Next.js adapter cannot package pnpm's linked store (the proxy bundle fails on @opentelemetry/api).
+nodeLinker: hoisted
+
 allowBuilds:
   core-js: false
   "@clerk/shared": false
@@ -8,3 +11,7 @@ allowBuilds:
   unrs-resolver: false
   esbuild: true
   mongodb-memory-server: true
+
+# Keep the React lint rules the code was written against (7.1 adds rules that flag existing code).
+overrides:
+  eslint-plugin-react-hooks: 7.0.1
