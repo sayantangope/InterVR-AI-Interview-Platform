@@ -4,7 +4,7 @@
  * the browser and on the server. Pure and dependency free so it can be tested.
  *
  * What stays: the error, its stack, the method and path of the request and the
- * user's Clerk id. What goes: request bodies, headers, cookies, query strings,
+ * user's id. What goes: request bodies, headers, cookies, query strings,
  * every user field except `id`, and console output (it can echo anything).
  */
 

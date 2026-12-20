@@ -4,7 +4,7 @@ import { dataCollection } from "@/lib/sentry-options";
 import { scrubBreadcrumb, scrubEvent } from "@/lib/sentry-scrub";
 
 // Browser error tracking. Off unless NEXT_PUBLIC_SENTRY_DSN is set. No session
-// replay, no tracing: only the error, its stack and the user's Clerk id.
+// replay, no tracing: only the error, its stack and the user's id.
 Sentry.init({
   dsn: publicEnv.sentryDsn,
   enabled: Boolean(publicEnv.sentryDsn),

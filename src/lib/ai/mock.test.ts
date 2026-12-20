@@ -8,8 +8,9 @@ stubServerOnly();
 
 const base = {
   MONGODB_URI: "mongodb://x/db",
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_x",
-  CLERK_SECRET_KEY: "sk_test_x",
+  COGNITO_USER_POOL_ID: "ap-south-1_test",
+  COGNITO_CLIENT_ID: "client-id",
+  COGNITO_CLIENT_SECRET: "client-secret",
 };
 
 afterEach(() => {

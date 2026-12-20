@@ -16,7 +16,7 @@ test("app keys become explicit credentials", () => {
   assert.deepEqual(cfg.credentials, { accessKeyId: "AKIAX", secretAccessKey: "s3cret" });
 });
 
-const base = { MONGODB_URI: "mongodb://h/db", NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_x", CLERK_SECRET_KEY: "sk_test_x" };
+const base = { MONGODB_URI: "mongodb://h/db", COGNITO_USER_POOL_ID: "p", COGNITO_CLIENT_ID: "c", COGNITO_CLIENT_SECRET: "s" };
 
 test("env: the two app key variables are set together or not at all", () => {
   assert.throws(() => parseEnv({ ...base, APP_AWS_ACCESS_KEY_ID: "AKIAX" }), EnvError);

@@ -10,7 +10,7 @@ export function reportError(error: unknown): void {
   Sentry.captureException(error);
 }
 
-/** Tags the rest of this request's errors with the signed-in user's Clerk id (nothing else). */
+/** Tags the rest of this request's errors with the signed-in user's id (nothing else). */
 export function identifyUser(userId: string): void {
   Sentry.setUser({ id: userId });
 }

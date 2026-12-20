@@ -54,8 +54,9 @@ test("an invalid job is rejected before anything is sent", async () => {
 test("JOBS_MODE=sqs without JOBS_QUEUE_URL fails env validation by name", () => {
   const base = {
     MONGODB_URI: "m",
-    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "p",
-    CLERK_SECRET_KEY: "s",
+    COGNITO_USER_POOL_ID: "p",
+    COGNITO_CLIENT_ID: "c",
+    COGNITO_CLIENT_SECRET: "s",
     JOBS_MODE: "sqs",
   };
   assert.throws(() => parseEnv(base), /JOBS_QUEUE_URL \(missing\)/);

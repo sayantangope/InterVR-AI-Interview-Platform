@@ -32,11 +32,10 @@ const env = {
   NEXT_PUBLIC_POSTHOG_KEY: "",
   LOG_LEVEL: "warn",
   NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${PORT}`,
-  // Clerk routes (same values as .env.example), so CI needs no .env file.
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL || "/login",
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL || "/signup",
-  NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL || "/dashboard",
-  NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: process.env.NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL || "/onboarding",
+  // Public pages never reach Cognito; placeholders keep env validation happy when no real pool is set.
+  COGNITO_USER_POOL_ID: process.env.COGNITO_USER_POOL_ID || "ap-south-1_placeholder",
+  COGNITO_CLIENT_ID: process.env.COGNITO_CLIENT_ID || "placeholder-client-id",
+  COGNITO_CLIENT_SECRET: process.env.COGNITO_CLIENT_SECRET || "placeholder-client-secret",
   NEXT_DIST_DIR: ".next-e2e",
   NEXT_TELEMETRY_DISABLED: "1",
 };

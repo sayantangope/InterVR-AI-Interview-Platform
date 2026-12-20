@@ -14,8 +14,9 @@ jobs:
     timeout-minutes: 15
     env:
       # Dummy values so the build needs no real secrets.
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS5jb20k
-      CLERK_SECRET_KEY: sk_test_placeholder
+      COGNITO_USER_POOL_ID: ap-south-1_placeholder
+      COGNITO_CLIENT_ID: placeholder-client-id
+      COGNITO_CLIENT_SECRET: placeholder-client-secret
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       GOOGLE_GEMINI_API_KEY: placeholder
       ASSEMBLYAI_API_KEY: placeholder

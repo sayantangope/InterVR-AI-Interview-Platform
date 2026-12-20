@@ -27,7 +27,7 @@ test("an event keeps method and path but loses body, headers, cookies, query and
   assert.equal(event.message, "boom");
 });
 
-test("the user is reduced to the Clerk id", () => {
+test("the user is reduced to the id", () => {
   const full = { user: { id: "user_123", email: "a@b.c", username: "ada", ip_address: "1.2.3.4" } };
   assert.deepEqual(scrubEvent(full).user, { id: "user_123" });
   const noId = { user: { email: "a@b.c" } as { id?: string } };
