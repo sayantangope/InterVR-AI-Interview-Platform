@@ -9,7 +9,7 @@ export default function TermsPage() {
   return (
     <LegalPage title="Terms of Service" version={CONSENT_VERSIONS.terms}>
       <p>
-        These terms govern your use of InterVR, operated by [Company legal name] (&quot;we&quot;). By creating an account you agree to
+        These terms govern your use of InterVR, run by its maker (&quot;we&quot;). By creating an account you agree to
         them and to our <Link href="/privacy">Privacy Policy</Link>.
       </p>
 
@@ -21,7 +21,7 @@ export default function TermsPage() {
 
       <h2>2. Eligibility and your account</h2>
       <ul>
-        <li>You must be at least 18 years old and able to form a binding contract. [Confirm with counsel.]</li>
+        <li>You must be at least 18 years old and able to agree to these terms.</li>
         <li>Keep your sign-in secure. You are responsible for activity on your account.</li>
         <li>Give accurate profile information.</li>
       </ul>
@@ -47,10 +47,10 @@ export default function TermsPage() {
         for you (including sending them to the providers listed in the Privacy Policy). We do not use them to train AI models.
       </p>
 
-      <h2>6. Plans, limits and payment</h2>
+      <h2>6. Limits and cost</h2>
       <p>
-        The free plan includes a limited number of interviews per calendar month (India time) and fair-use limits on requests. Paid plans,
-        if introduced, will have their own terms shown before you pay. [Fill in once billing exists.]
+        InterVR is free to use. It includes a limited number of interviews per calendar month (India time) and fair-use limits on
+        requests, because the AI and speech services behind it cost money to run. There are no paid plans.
       </p>
 
       <h2>7. Availability and changes</h2>
@@ -68,15 +68,17 @@ export default function TermsPage() {
       <h2>9. Disclaimer and liability</h2>
       <p>
         The service is provided &quot;as is&quot;. To the extent the law allows, we are not liable for indirect or consequential loss,
-        or for decisions you make based on AI feedback, and our total liability is limited to [the amount you paid in the last 12 months /
-        INR 1,000]. Nothing here limits liability that cannot be limited by law. [Review with counsel.]
+        or for decisions you make based on AI feedback. Nothing here limits liability that cannot be limited by law.
       </p>
 
       <h2>10. Governing law</h2>
-      <p>These terms are governed by the laws of India. Courts at [city], India have jurisdiction, subject to any mandatory consumer rights you have.</p>
+      <p>These terms are governed by the laws of India, subject to any mandatory rights you have where you live.</p>
 
-      <h2>11. Contact</h2>
-      <p>[Contact email], [postal address].</p>
+      <h2>11. Questions</h2>
+      <p>
+        You can export or delete your data yourself from your Profile page. For anything else, contact the person who shared InterVR
+        with you.
+      </p>
     </LegalPage>
   );
 }

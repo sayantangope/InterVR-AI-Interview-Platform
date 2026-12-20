@@ -7,13 +7,12 @@ interface LegalPageProps {
   children: ReactNode;
 }
 
-/** Shared layout of the privacy policy and terms: a draft banner, a version line and readable prose. */
+/** Shared layout of the privacy policy and terms: a short project note, a version line and readable prose. */
 export function LegalPage({ title, version, children }: LegalPageProps) {
   return (
     <article className="container mx-auto max-w-3xl px-4 py-12 text-foreground">
-      <div role="note" className="mb-8 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
-        <strong>Draft, pending review.</strong> This text has not been reviewed by a lawyer. Items in [square brackets] are placeholders
-        to be filled in before launch.
+      <div role="note" className="mb-8 rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+        InterVR is an independent project, not a company or a commercial service. This page says plainly what it does with your data.
       </div>
       <h1 className="text-3xl font-extrabold tracking-tight">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">Version {version}</p>

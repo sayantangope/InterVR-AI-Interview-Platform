@@ -9,7 +9,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage title="Privacy Policy" version={CONSENT_VERSIONS.terms}>
       <p>
-        InterVR (&quot;we&quot;, &quot;us&quot;) is operated by [Company legal name], [registered address]. This policy explains what
+        InterVR (&quot;we&quot;, &quot;us&quot;) is an independent project run by its maker, not a company. This policy explains what
         personal data we collect when you practise interviews on InterVR, why, who else handles it, how long we keep it and how you can
         access, export or delete it. We follow India&apos;s Digital Personal Data Protection Act, 2023 (DPDP Act) and design for the GDPR.
       </p>
@@ -52,8 +52,7 @@ export default function PrivacyPage() {
         </tbody>
       </table>
       <p>
-        Some providers process data outside India. Where required we rely on the provider&apos;s contractual safeguards. [Confirm the
-        data-processing terms and locations for each provider before launch.]
+        Some providers process data outside India. Where required we rely on the provider&apos;s contractual safeguards.
       </p>
 
       <h2>4. How long we keep it</h2>
@@ -61,8 +60,8 @@ export default function PrivacyPage() {
         <li>Profile, resume, interview sessions, reports and consents: until you delete your account.</li>
         <li>Integrity events: 180 days, then deleted automatically.</li>
         <li>Voice audio: not kept after transcription.</li>
-        <li>Logs and error reports: [30] days.</li>
-        <li>Backups: removed on the provider&apos;s normal cycle, up to [35] days after deletion.</li>
+        <li>Logs and error reports: kept for a short time and contain no answers, resume text or other personal content.</li>
+        <li>Backups: removed on the provider&apos;s normal cycle after deletion.</li>
       </ul>
 
       <h2>5. Cookies and analytics</h2>
@@ -79,7 +78,7 @@ export default function PrivacyPage() {
         <li><strong>Correct</strong> your profile: Profile page.</li>
         <li><strong>Erase</strong> your account and all data we hold, including your resume file: Profile page, &quot;Delete account&quot;. This cannot be undone.</li>
         <li><strong>Withdraw consent</strong> to camera and microphone use by not starting interviews that use them, or by deleting your account.</li>
-        <li><strong>Complain</strong> to our grievance officer (below) and, if unresolved, to the Data Protection Board of India or your local authority.</li>
+        <li><strong>Complain</strong> to the project owner (below) and, if unresolved, to the Data Protection Board of India or your local authority.</li>
         <li><strong>Nominate</strong> another person to exercise your rights if you die or become unable to (DPDP Act, section 14).</li>
       </ul>
 
@@ -91,15 +90,15 @@ export default function PrivacyPage() {
       </p>
 
       <h2>8. Children</h2>
-      <p>InterVR is for people aged 18 and over. We do not knowingly collect data from children. [Confirm the minimum age with counsel.]</p>
+      <p>InterVR is for people aged 18 and over. We do not knowingly collect data from children.</p>
 
       <h2>9. Changes</h2>
       <p>If we change this policy in a way that matters, we will update the version above and ask you to accept it again.</p>
 
-      <h2>10. Contact and grievance officer</h2>
+      <h2>10. Questions and complaints</h2>
       <p>
-        [Grievance officer name], [contact email], [postal address]. We aim to reply within [7] days. See also our{" "}
-        <Link href="/terms">Terms of Service</Link>.
+        You can access, export and delete your data yourself from your Profile page. For anything else, or to complain, contact the
+        person who shared InterVR with you; they run it. See also our <Link href="/terms">Terms of Service</Link>.
       </p>
     </LegalPage>
   );
