@@ -15,6 +15,11 @@ const isProtectedPage = createRouteMatcher([
   "/onboarding(.*)",
 ]);
 
+// Troubleshooting only: CLERK_DEBUG=true makes Clerk log what the middleware decides for each
+// request. The output can include request details, so switch it on briefly and off again.
+// Read directly (not through getEnv) so a bad unrelated variable can never break every request.
+const debug = process.env.CLERK_DEBUG === "true";
+
 export default clerkMiddleware(async (auth, req) => {
   if (isProtectedPage(req)) await auth.protect();
   // Signed-in users never see the landing page: send them to the dashboard.
@@ -22,7 +27,7 @@ export default clerkMiddleware(async (auth, req) => {
     const { userId } = await auth();
     if (userId) return NextResponse.redirect(new URL("/dashboard", req.url));
   }
-});
+}, { debug });
 
 export const config = {
   matcher: [
