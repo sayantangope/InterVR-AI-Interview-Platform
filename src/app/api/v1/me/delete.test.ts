@@ -7,9 +7,11 @@ import { NextRequest } from "next/server";
 import { Consent, IntegrityEvent, Profile, Report, Resume, UsageLedger, InterviewSession } from "@/models";
 import { grantConsent, seedSession } from "@/test/fixtures";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
+import { makeFakeCognito } from "@/test/fake-cognito";
 import { mockRouteEnv } from "@/test/route-mocks";
 
 const env = mockRouteEnv();
+const fake = makeFakeCognito();
 let uploadDir: string;
 before(async () => {
   uploadDir = await mkdtemp(path.join(os.tmpdir(), "intervr-delete-"));
@@ -19,8 +21,10 @@ before(async () => {
 beforeEach(async () => {
   await clearTestDb();
   env.signInAs("user_a");
-  env.clerk.deleted.length = 0;
-  env.clerk.deleteError = null;
+  const { setCognitoForTests } = await import("@/lib/auth/cognito");
+  fake.admin.deleted.length = 0;
+  fake.failMethod("adminDeleteUser", null);
+  setCognitoForTests(fake.api);
 });
 after(async () => {
   delete process.env.LOCAL_UPLOAD_DIR;
@@ -76,10 +80,10 @@ test("without the exact confirmation word it is a 400 and nothing is deleted", a
   }
   assert.ok((await countFor("user_a")) > 0);
   assert.ok(await exists(FILE_A));
-  assert.deepEqual(env.clerk.deleted, []);
+  assert.deepEqual(fake.admin.deleted, []);
 });
 
-test("deletes every document and file of the caller, then the Clerk user, and no one else's", async () => {
+test("deletes every document and file of the caller, then the Cognito user, clears the session cookies, and no one else's", async () => {
   await seedUser("user_a", FILE_A);
   await seedUser("user_b", FILE_B);
   const before = await countFor("user_b");
@@ -90,30 +94,27 @@ test("deletes every document and file of the caller, then the Clerk user, and no
 
   assert.equal(await countFor("user_a"), 0);
   assert.equal(await exists(FILE_A), false);
-  assert.deepEqual(env.clerk.deleted, ["user_a"]);
+  assert.deepEqual(fake.admin.deleted, ["user_a"]);
+  const cookies = res.headers.getSetCookie().join("\n");
+  assert.match(cookies, /iv_access=;/);
+  assert.match(cookies, /iv_refresh=;/);
 
   assert.equal(await countFor("user_b"), before);
   assert.ok(await exists(FILE_B));
 });
 
-test("a Clerk user that is already gone (404) still counts as deleted", async () => {
+test("a Cognito outage is a retryable 502 with the data already gone, and retrying succeeds", async () => {
   await seedUser("user_a", FILE_A);
-  env.clerk.deleteError = { clerkError: true, status: 404 };
-  assert.equal((await del()).status, 200);
-  assert.equal(await countFor("user_a"), 0);
-});
-
-test("a Clerk outage is a retryable 502 with the data already gone, and retrying succeeds", async () => {
-  await seedUser("user_a", FILE_A);
-  env.clerk.deleteError = new Error("clerk down");
+  fake.failMethod("adminDeleteUser", "InternalErrorException");
   const res = await del();
   assert.equal(res.status, 502);
   const { error } = await res.json();
   assert.equal(error.code, "account_delete_incomplete");
   assert.equal(error.retryable, true);
   assert.equal(await countFor("user_a"), 0);
+  assert.ok(!res.headers.getSetCookie().length, "a failed delete must not sign the person out");
 
-  env.clerk.deleteError = null;
+  fake.failMethod("adminDeleteUser", null);
   assert.equal((await del()).status, 200);
-  assert.deepEqual(env.clerk.deleted, ["user_a"]);
+  assert.deepEqual(fake.admin.deleted, ["user_a"]);
 });

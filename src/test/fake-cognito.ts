@@ -6,6 +6,16 @@ export function makeFakeCognito() {
   const calls: string[] = [];
   let n = 0;
   let failWith: string | null = null;
+  const methodFailures = new Map<string, string>();
+  const maybeFail = (method: string) => {
+    const name = methodFailures.get(method);
+    if (name) throw fail(name);
+  };
+  const userFor = (accessToken: string) => {
+    const sub = (JSON.parse(Buffer.from(accessToken.split(".")[1] ?? "", "base64url").toString("utf8")) as { sub?: string }).sub;
+    return [...users.values()].find((v) => v.sub === sub);
+  };
+  const admin = { deleted: [] as string[], renamed: [] as { accessToken: string; name: string }[] };
   const fail = (name: string) => Object.assign(new Error(name), { name });
   const jwt = (p: object) => `h.${Buffer.from(JSON.stringify(p)).toString("base64url")}.s`;
 
@@ -59,11 +69,21 @@ export function makeFakeCognito() {
       if (code !== "123456") throw fail("CodeMismatchException");
       u.password = newPassword;
     },
-    async changePassword() {
+    async changePassword({ accessToken, currentPassword, newPassword }) {
       calls.push("changePassword");
+      maybeFail("changePassword");
+      const u = userFor(accessToken);
+      if (!u || u.password !== currentPassword) throw fail("NotAuthorizedException");
+      if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/\d/.test(newPassword)) throw fail("InvalidPasswordException");
+      u.password = newPassword;
     },
-    async updateName() {
+    async updateName({ accessToken, name }) {
       calls.push("updateName");
+      maybeFail("updateName");
+      const u = userFor(accessToken);
+      if (!u) throw fail("NotAuthorizedException");
+      u.name = name;
+      admin.renamed.push({ accessToken, name });
     },
     async getUser(accessToken) {
       calls.push("getUser");
@@ -74,11 +94,14 @@ export function makeFakeCognito() {
     },
     async adminGetUser(username) {
       calls.push("adminGetUser");
+      maybeFail("adminGetUser");
       const e = [...users.entries()].find(([, v]) => v.sub === username);
       return e ? { email: e[0], name: e[1].name } : null;
     },
     async adminDeleteUser(username) {
       calls.push("adminDeleteUser");
+      maybeFail("adminDeleteUser");
+      admin.deleted.push(username);
       for (const [email, u] of users) if (u.sub === username) users.delete(email);
     },
   };
@@ -95,6 +118,13 @@ export function makeFakeCognito() {
     api,
     calls,
     users,
+    /** Sub ids passed to adminDeleteUser, and names set through updateName. */
+    admin,
+    /** Make every call of one method (e.g. "adminDeleteUser") throw this Cognito error name; null clears it. */
+    failMethod(method: string, name: string | null) {
+      if (name) methodFailures.set(method, name);
+      else methodFailures.delete(method);
+    },
     /** Make the next signUp/signIn throw this Cognito error name (null to stop). */
     failWith(name: string | null) {
       failWith = name;

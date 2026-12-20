@@ -1,6 +1,6 @@
 import { api, readApiError } from "@/lib/api-client";
 
-/** Browser helpers for the profile/resume API (same-origin, Clerk cookie auth). */
+/** Browser helpers for the profile/resume API (same-origin, session cookie auth). */
 
 export interface ProfileInput {
   fullName?: string; // onboarding only; later edited in the Account form

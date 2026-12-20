@@ -33,7 +33,7 @@ test("profile routes return 401 when signed out", async () => {
   assert.equal((await PATCH(json({ fullName: "Ada Lovelace" }), noParams)).status, 401);
 });
 
-test("GET creates the profile from Clerk when the webhook has not arrived", async () => {
+test("GET creates the profile from the session on first sight", async () => {
   const { GET } = await profileRoute();
   const res = await GET(getRequest("/api/v1/me/profile"), noParams);
   assert.equal(res.status, 200);

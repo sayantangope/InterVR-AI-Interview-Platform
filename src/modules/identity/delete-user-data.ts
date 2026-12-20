@@ -7,7 +7,7 @@ import { deleteUserData as deleteReportData } from "../reporting/service";
 import { deleteAccountOwnedData } from "./repo";
 
 /**
- * Deletes every document a user owns (Clerk user.deleted webhook, PRD 5) by
+ * Deletes every document a user owns (account deletion, PRD 5) by
  * asking each module to remove its own data. Idempotent: running it again for
  * the same user is a no-op. Stored files (S3 / local uploads) are cleaned up
  * separately.

@@ -19,6 +19,14 @@ export async function getSessionUserId(): Promise<string | null> {
   return userId;
 }
 
+/**
+ * The caller's own access token, for Cognito calls made as them (change password, rename).
+ * Only meaningful after a guard has verified the session.
+ */
+export async function getSessionAccessToken(): Promise<string | null> {
+  return (await cookies()).get(COOKIE.access)?.value ?? null;
+}
+
 /** The signed-in person's email and name straight from Cognito (used once, to create their profile). */
 export async function getSessionUserInfo(): Promise<{ email?: string; name?: string }> {
   const access = (await cookies()).get(COOKIE.access)?.value;
