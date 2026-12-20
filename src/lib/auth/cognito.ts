@@ -7,6 +7,7 @@ import {
   ConfirmForgotPasswordCommand,
   ConfirmSignUpCommand,
   ForgotPasswordCommand,
+  GetUserCommand,
   GlobalSignOutCommand,
   InitiateAuthCommand,
   ResendConfirmationCodeCommand,
@@ -116,6 +117,11 @@ export function getCognito(): CognitoApi {
     },
     async updateName({ accessToken, name }) {
       await client.send(new UpdateUserAttributesCommand({ AccessToken: accessToken, UserAttributes: [{ Name: "name", Value: name }] }));
+    },
+    async getUser(accessToken) {
+      const r = await client.send(new GetUserCommand({ AccessToken: accessToken }));
+      const attr = (n: string) => r.UserAttributes?.find((a) => a.Name === n)?.Value;
+      return { email: attr("email"), name: attr("name") };
     },
     async adminGetUser(username) {
       try {

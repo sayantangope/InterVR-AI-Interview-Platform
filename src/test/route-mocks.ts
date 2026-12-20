@@ -9,7 +9,7 @@ function stub(specifier: string, exports: Record<string, unknown>) {
 /**
  * Route-test harness. Call once at the top of a test file, BEFORE importing
  * any route (use dynamic import). It stubs the pieces that need a real
- * deployment: `server-only`, Clerk's auth()/currentUser(), and connectDb()
+ * deployment: `server-only`, the session (signInAs), Clerk's backend client, and connectDb()
  * (the in-memory database from src/test/mongo.ts is already connected).
  */
 export function mockRouteEnv() {
@@ -59,6 +59,11 @@ export function mockRouteEnv() {
             imageUrl: null,
           }
         : null,
+  });
+  // The Cognito session: tests sign in with signInAs(); the profile is created from a fixed identity.
+  stub("@/lib/auth/session", {
+    getSessionUserId: async () => state.userId,
+    getSessionUserInfo: async () => (state.userId ? { email: "test@example.com", name: "Test User" } : {}),
   });
   stub("@clerk/nextjs/errors", {
     isClerkAPIResponseError: (e: unknown) => Boolean((e as { clerkError?: boolean })?.clerkError),

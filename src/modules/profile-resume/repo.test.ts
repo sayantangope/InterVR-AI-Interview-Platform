@@ -1,23 +1,23 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
-import { createResume, getLatestResume, getProfile, getResume, updateEditableProfile, upsertProfileFromClerk } from "./repo";
+import { createResume, getLatestResume, getProfile, getResume, updateEditableProfile, upsertProfileFields } from "./repo";
 
 before(startTestDb);
 beforeEach(clearTestDb);
 after(stopTestDb);
 
-test("clerk sync is idempotent and keeps onboarding state", async () => {
-  await upsertProfileFromClerk("user_a", { email: "a@x.com", name: "A" });
+test("identity sync is idempotent and keeps onboarding state", async () => {
+  await upsertProfileFields("user_a", { email: "a@x.com", name: "A" });
   await updateEditableProfile("user_a", { onboardingCompleted: true });
-  await upsertProfileFromClerk("user_a", { email: "new@x.com", name: "A2" });
+  await upsertProfileFields("user_a", { email: "new@x.com", name: "A2" });
   const p = await getProfile("user_a");
   assert.equal(p!.email, "new@x.com");
   assert.equal(p!.onboardingCompleted, true);
 });
 
 test("clients cannot write server-only fields", async () => {
-  await upsertProfileFromClerk("user_a", { email: "a@x.com" });
+  await upsertProfileFields("user_a", { email: "a@x.com" });
   await updateEditableProfile("user_a", { plan: "pro", credits: 999, fullName: "Ann" } as never);
   const p = await getProfile("user_a");
   assert.equal(p!.plan, "free");
@@ -26,7 +26,7 @@ test("clients cannot write server-only fields", async () => {
 });
 
 test("cgpa is validated", async () => {
-  await upsertProfileFromClerk("user_a", {});
+  await upsertProfileFields("user_a", {});
   await assert.rejects(() => updateEditableProfile("user_a", { cgpa: 12 }));
 });
 

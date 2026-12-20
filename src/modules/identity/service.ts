@@ -10,7 +10,6 @@ import { deleteAllUserData } from "./delete-user-data";
 import { exportAllUserData, type ClerkAccountInfo } from "./export-user-data";
 import type { AccountUpdate } from "./schemas";
 
-export { handleClerkWebhook } from "./clerk-webhook";
 export { deleteAllUserData };
 
 /** The caller's data as one JSON-able object (GET /me/export). */

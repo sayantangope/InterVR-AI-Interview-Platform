@@ -19,12 +19,12 @@ export function getProfile(userId: string) {
   return Profile.findOne({ userId: assertUserId(userId) }).lean();
 }
 
-/** Idempotent create used by the Clerk webhook and the getOrCreateProfile fallback. */
-export function upsertProfileFromClerk(
+/** Idempotent create used by getOrCreateProfile. */
+export function upsertProfileFields(
   userId: string,
   data: { email?: string; name?: string; imageUrl?: string },
 ) {
-  // Only set fields Clerk actually sent, so a sparse event never wipes data.
+  // Only set fields we were given, so a sparse update never wipes data.
   const set: Record<string, string> = {};
   for (const key of ["email", "name", "imageUrl"] as const) {
     if (data[key]) set[key] = data[key];

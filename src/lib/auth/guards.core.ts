@@ -3,14 +3,14 @@ import { forbidden, notFound, unauthenticated } from "@/lib/errors";
 import { toObjectId } from "@/lib/ids";
 
 export interface GuardDeps<S extends { userId: string }> {
-  /** Clerk's auth() from @clerk/nextjs/server (injected so tests need no Clerk). */
+  /** The verified session (injected so tests need no Cognito). */
   auth: () => Promise<{ userId: string | null }>;
   connect: () => Promise<unknown>;
   findSessionById: (id: Types.ObjectId) => Promise<S | null>;
 }
 
 export function makeGuards<S extends { userId: string }>(deps: GuardDeps<S>) {
-  /** 401 unless a Clerk session exists. `userId` only ever comes from here. */
+  /** 401 unless a verified session exists. `userId` only ever comes from here. */
   async function requireUser(): Promise<{ userId: string }> {
     const { userId } = await deps.auth();
     if (!userId) throw unauthenticated();

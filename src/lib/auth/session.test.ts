@@ -79,15 +79,15 @@ test("unverifiedUsername reads the claim and shrugs off junk", () => {
 
 test("session cookies are httpOnly, SameSite=Lax, path /, and honour the secure flag", () => {
   const set = sessionCookies({ accessToken: "a", idToken: "i", refreshToken: "r" }, true);
-  assert.deepEqual(set.map((c) => c.name), [COOKIE.access, COOKIE.id, COOKIE.refresh]);
+  assert.deepEqual(set.map((c) => c.name), [COOKIE.access, COOKIE.refresh]);
   for (const c of set) assert.deepEqual({ ...c.options, maxAge: 0 }, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 0 });
   assert.equal(set[0].options.maxAge, 86400);
-  assert.equal(set[2].options.maxAge, 30 * 86400);
-  assert.equal(sessionCookies({ accessToken: "a", idToken: "i" }, false).length, 2); // a refresh keeps the old refresh cookie
+  assert.equal(set[1].options.maxAge, 30 * 86400);
+  assert.equal(sessionCookies({ accessToken: "a", idToken: "i" }, false).length, 1); // a refresh keeps the old refresh cookie
 });
 
-test("clearing expires all three cookies", () => {
+test("clearing expires both cookies", () => {
   const cleared = clearedCookies(true);
-  assert.equal(cleared.length, 3);
+  assert.equal(cleared.length, 2);
   for (const c of cleared) assert.deepEqual([c.value, c.options.maxAge], ["", 0]);
 });

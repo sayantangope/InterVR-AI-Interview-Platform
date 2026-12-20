@@ -4,7 +4,7 @@ import { InterviewSession, Profile, Report, Resume } from "@/models";
 import { clearTestDb, startTestDb, stopTestDb } from "@/test/mongo";
 import { mockRouteEnv } from "@/test/route-mocks";
 import { createSession } from "../interview-session/repo";
-import { upsertProfileFromClerk } from "../profile-resume/repo";
+import { upsertProfileFields } from "../profile-resume/repo";
 
 mockRouteEnv();
 
@@ -13,8 +13,8 @@ beforeEach(clearTestDb);
 after(stopTestDb);
 
 test("deleteAllUserData removes only that user's documents and can run twice", async () => {
-  await upsertProfileFromClerk("user_a", { email: "a@x.com" });
-  await upsertProfileFromClerk("user_b", { email: "b@x.com" });
+  await upsertProfileFields("user_a", { email: "a@x.com" });
+  await upsertProfileFields("user_b", { email: "b@x.com" });
   await Resume.create({ userId: "user_a", storageKey: "resumes/user_a/x.pdf" });
   const sa = await createSession("user_a", {
     topic: "React", difficulty: "easy", duration: "15", tone: "friendly", interviewer: "male",

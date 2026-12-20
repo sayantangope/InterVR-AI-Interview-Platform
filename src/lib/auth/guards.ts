@@ -1,13 +1,13 @@
 import "server-only";
-import { auth } from "@clerk/nextjs/server";
 import { connectDb } from "@/lib/db";
 import { identifyUser } from "@/lib/monitoring";
 import { InterviewSession } from "@/models";
 import { makeGuards } from "./guards.core";
+import { getSessionUserId } from "./session";
 
 export const { requireUser, requireSessionOwner } = makeGuards({
   auth: async () => {
-    const { userId } = await auth();
+    const userId = await getSessionUserId();
     if (userId) identifyUser(userId);
     return { userId };
   },

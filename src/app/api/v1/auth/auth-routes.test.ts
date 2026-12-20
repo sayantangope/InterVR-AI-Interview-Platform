@@ -74,7 +74,7 @@ test("login: a wrong password and an unknown email get the identical 401", async
   assert.deepEqual(await wrong.json(), await unknown.json());
 });
 
-test("login sets three httpOnly SameSite=Lax cookies and returns no token in the body", async () => {
+test("login sets two httpOnly SameSite=Lax cookies and returns no token in the body", async () => {
   fake.addConfirmedUser("h@example.com", GOOD);
   const res = await post("login", { email: "h@example.com", password: GOOD });
   assert.equal(res.status, 200);
@@ -82,7 +82,7 @@ test("login sets three httpOnly SameSite=Lax cookies and returns no token in the
   assert.ok(!/refresh-|h\.ey|token/i.test(body), "no token in the body");
 
   const cookies = res.headers.getSetCookie();
-  assert.deepEqual(cookies.map((c) => c.split("=")[0]).sort(), ["iv_access", "iv_id", "iv_refresh"]);
+  assert.deepEqual(cookies.map((c) => c.split("=")[0]).sort(), ["iv_access", "iv_refresh"]);
   for (const c of cookies) {
     assert.match(c, /HttpOnly/i);
     assert.match(c, /SameSite=lax/i);
@@ -107,12 +107,12 @@ test("resend answers 200 even for an address we have never seen", async () => {
   assert.equal((await post("resend", { email: "nobody@example.com" })).status, 200);
 });
 
-test("logout revokes the refresh token and clears all three cookies, and works when signed out", async () => {
+test("logout revokes the refresh token and clears both cookies, and works when signed out", async () => {
   const res = await post("logout", {}, { cookie: "iv_refresh=refresh-sub-1; iv_access=a" });
   assert.equal(res.status, 200);
   assert.ok(fake.calls.includes("revoke"));
   const cleared = res.headers.getSetCookie();
-  assert.equal(cleared.length, 3);
+  assert.equal(cleared.length, 2);
   for (const c of cleared) assert.match(c, /Max-Age=0/i);
 
   fake.calls.length = 0;

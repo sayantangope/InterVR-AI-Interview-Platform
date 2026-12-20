@@ -65,6 +65,13 @@ export function makeFakeCognito() {
     async updateName() {
       calls.push("updateName");
     },
+    async getUser(accessToken) {
+      calls.push("getUser");
+      const sub = (JSON.parse(Buffer.from(accessToken.split(".")[1] ?? "", "base64url").toString("utf8")) as { sub?: string }).sub;
+      const e = [...users.entries()].find(([, v]) => v.sub === sub);
+      if (!e) throw fail("NotAuthorizedException");
+      return { email: e[0], name: e[1].name };
+    },
     async adminGetUser(username) {
       calls.push("adminGetUser");
       const e = [...users.entries()].find(([, v]) => v.sub === username);

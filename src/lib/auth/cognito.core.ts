@@ -30,6 +30,8 @@ export interface CognitoApi {
   confirmForgotPassword(p: { email: string; code: string; newPassword: string }): Promise<void>;
   changePassword(p: { accessToken: string; currentPassword: string; newPassword: string }): Promise<void>;
   updateName(p: { accessToken: string; name: string }): Promise<void>;
+  /** The signed-in person's own email and name (their access token is the credential). */
+  getUser(accessToken: string): Promise<{ email?: string; name?: string }>;
   /** Server-only (IAM): the account's email and name, for the data export. */
   adminGetUser(username: string): Promise<{ email?: string; name?: string; createdAt?: Date } | null>;
   /** Server-only (IAM): resolves when the account is already gone. */
