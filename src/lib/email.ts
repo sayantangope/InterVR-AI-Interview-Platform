@@ -1,5 +1,6 @@
 import "server-only";
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
+import { awsClientConfig } from "./aws-config";
 import { getEnv } from "./env";
 import { log } from "./logger";
 
@@ -31,7 +32,7 @@ export function setSesClientForTests(client: Pick<SESv2Client, "send"> | null) {
 export async function sendEmail(message: EmailMessage): Promise<void> {
   const env = getEnv();
   if (env.EMAIL_DRIVER === "ses") {
-    ses ??= new SESv2Client({ region: env.AWS_REGION });
+    ses ??= new SESv2Client(awsClientConfig(env));
     await ses.send(
       new SendEmailCommand({
         FromEmailAddress: env.SES_FROM_EMAIL,

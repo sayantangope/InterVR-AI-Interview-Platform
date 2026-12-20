@@ -139,6 +139,8 @@ aws configure --profile intervr-app          # paste the key, region ap-south-1
 
 Then set in `.env.local`: `STORAGE_DRIVER=s3`, `S3_BUCKET=<BucketName output>`, `AWS_REGION=ap-south-1`, `AWS_PROFILE=intervr-app`. In AWS, leave `AWS_PROFILE` unset and give the app an IAM role instead.
 
+On a host that reserves the `AWS_*` variable names (Vercel) there is no role and `AWS_ACCESS_KEY_ID` cannot be set. Put an access key for a least-privilege IAM user (for example `intervr-local-dev`, limited to `resumes/` and `recordings/`) in `APP_AWS_ACCESS_KEY_ID` and `APP_AWS_SECRET_ACCESS_KEY` (both or neither), and set `APP_AWS_REGION=ap-south-1`, because such hosts set `AWS_REGION` to their own region. The S3, SES and SQS clients use these when present (`src/lib/aws-config.ts`).
+
 ## Privacy, consent and your data
 
 - **Consent before camera and microphone.** The dashboard and the interview room show a notice and make no `getUserMedia` call until it is accepted. The server stores each acceptance in `consents` (kind, version, time) and enforces it: `POST /sessions` answers 403 `consent_required` without a current `camera_mic` consent, and finishing onboarding answers 409 `terms_required` without a current `terms` consent (the onboarding form has a required Terms and Privacy checkbox). To ask everyone again after changing the text, bump `CONSENT_VERSIONS` in `src/modules/consent/schemas.ts`.

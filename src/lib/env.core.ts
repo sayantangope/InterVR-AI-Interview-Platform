@@ -49,6 +49,10 @@ export const envSchema = z
     LOCAL_UPLOAD_DIR: withDefault(z.string().trim().min(1), ".local-uploads"),
     S3_BUCKET: optional(),
     AWS_REGION: withDefault(z.string().trim().min(1), "ap-south-1"),
+    // For hosts that reserve the AWS_* names (Vercel): an access key and region under other names.
+    APP_AWS_REGION: optional(),
+    APP_AWS_ACCESS_KEY_ID: optional(),
+    APP_AWS_SECRET_ACCESS_KEY: optional(),
     // Background jobs (PRD 3): inline = run in-process, sqs = publish to Amazon SQS
     JOBS_MODE: withDefault(z.enum(["inline", "sqs"]), "inline"),
     JOBS_QUEUE_URL: optional(),
@@ -86,6 +90,9 @@ export const envSchema = z
       for (const name of ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"] as const) {
         if (!env[name]) ctx.addIssue({ code: "custom", path: [name], message: "required for the web app" });
       }
+    }
+    if (Boolean(env.APP_AWS_ACCESS_KEY_ID) !== Boolean(env.APP_AWS_SECRET_ACCESS_KEY)) {
+      ctx.addIssue({ code: "custom", path: ["APP_AWS_SECRET_ACCESS_KEY"], message: "set APP_AWS_ACCESS_KEY_ID and APP_AWS_SECRET_ACCESS_KEY together" });
     }
     if (env.EMAIL_DRIVER === "ses" && !env.SES_FROM_EMAIL) {
       ctx.addIssue({ code: "custom", path: ["SES_FROM_EMAIL"], message: "required when EMAIL_DRIVER=ses" });
